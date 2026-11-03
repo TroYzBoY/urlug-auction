@@ -79,9 +79,14 @@ interface DueRow {
   round: number;
   current_pts: number;
   leader_paddle: string | null;
+  designated_paddle: string | null;
   bid_clock_ends_at: Date;
   outcome: EngineState["outcome"];
 }
+
+/** The instant winner's paddle, beside the row it belongs to. */
+const DESIGNATED_PADDLE =
+  "(SELECT paddle FROM users WHERE id = designated_user_id) AS designated_paddle";
 
 /**
  * Settles every auction whose clock is due and returns the lots that changed.
@@ -99,12 +104,18 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
      * running auction — so the scan returned the whole live catalogue four
      * times a second and leaned on `settle` reporting no change to do nothing
      * with it.
+     *
+     * `review` is a lot an older version left for a person to decide. Nothing
+     * puts one there any more, so in a normal sale there are none; one that is
+     * there is due now, and is handed over like any lot that just closed.
      */
-    `SELECT lot_id, opens_at, round, current_pts, leader_paddle, bid_clock_ends_at, outcome
+    `SELECT lot_id, opens_at, round, current_pts, leader_paddle,
+            ${DESIGNATED_PADDLE}, bid_clock_ends_at, outcome
        FROM auctions
       WHERE (outcome = 'scheduled' AND opens_at <= now())
          OR (outcome = 'running'
-             AND (bid_clock_ends_at <= now() OR round_ends_at <= now()))`,
+             AND (bid_clock_ends_at <= now() OR round_ends_at <= now()))
+         OR outcome = 'review'`,
   );
 
   const changed: string[] = [];
@@ -115,7 +126,7 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
         // Re-read under the lock: the row may have moved since the scan.
         const fresh = await client.query<DueRow>(
           `SELECT lot_id, opens_at, round, current_pts, leader_paddle,
-                  bid_clock_ends_at, outcome
+                  ${DESIGNATED_PADDLE}, bid_clock_ends_at, outcome
              FROM auctions WHERE lot_id = $1 FOR UPDATE`,
           [row.lot_id],
         );
@@ -128,6 +139,7 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
             round: r.round,
             currentPts: r.current_pts,
             leaderPaddle: r.leader_paddle,
+            designatedPaddle: r.designated_paddle,
             bidClockEndsAt: r.bid_clock_ends_at.getTime(),
             outcome: r.outcome,
           },
@@ -162,21 +174,16 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
         }
 
         /*
-         * Bidding is over. `closeBidding` hands the lot to the winner an
-         * admin chose in advance, in this same transaction; otherwise it
-         * waits in `review` and the admins are told.
+         * Pressing is over and the lot is sold: `closeBidding` hands it to the
+         * instant winner an admin chose, or else to the last presser, in this
+         * same transaction. The winner's text and everyone else's "decided"
+         * line go with it (`grantLot`).
          *
-         * No bidder is messaged by the wait. The winner's text and everyone
-         * else's "decided" line are sent by the handover itself (`grantLot`),
-         * once there is a result to tell them.
-         *
-         * A lot with no bids at all skips review — there is nothing to choose
-         * between — and goes straight to unsold.
+         * A lot nobody pressed goes straight to unsold, with nobody to tell.
          */
-        const sold =
-          live.outcome === "review" && (await closeBidding(client, r.lot_id));
+        if (live.outcome === "sold") await closeBidding(client, r.lot_id);
 
-        if ((live.outcome === "review" && !sold) || live.outcome === "unsold") {
+        if (live.outcome === "unsold") {
           recordDetached({
             action: `auction.${live.outcome}`,
             targetType: "lot",

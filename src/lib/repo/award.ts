@@ -14,10 +14,11 @@ import { t } from "../copy";
  *                        (`designateWinner` in admin-write.ts)
  *   the last presser   — otherwise; that is the format (auction.ts)
  *
- * Either way it happens in the same transaction that closed the lot
- * (`closeBidding`), so `review` is passed through rather than waited in, and
- * nobody decides anything by hand afterwards. A lot nobody pressed is simply
- * unsold.
+ * The engine already names them the moment it closes the lot (`winnerOf` in
+ * auction-engine.ts), so every reader shows the result at once. What is left
+ * for here is the record and the messages, written in the same transaction
+ * that persisted the close (`closeBidding`). Nobody decides anything by hand
+ * afterwards, and a lot nobody pressed is simply unsold.
  *
  * The handover itself is `grantLot`: the sale and the messages. There is no
  * settlement — the winner owes nothing more; the presses were the price. Who
@@ -149,17 +150,17 @@ export async function grantLot(
 }
 
 /**
- * What happens the moment a lot stops taking presses and lands in `review`:
- * it goes to the instant winner if an admin chose one, and to the last
- * presser otherwise. True when it sold the lot.
+ * What happens the moment the clocks close a lot that somebody pressed: it goes
+ * to the instant winner if an admin chose one, and to the last presser
+ * otherwise. True when it sold the lot.
  *
- * Call it straight after persisting that settlement, inside the same
- * transaction — whichever of the ticker, the press path and an admin's «Хаах»
- * closes the lot first.
+ * Call it straight after persisting that close, inside the same transaction —
+ * whichever of the ticker, the press path and an admin's «Хаах» closes the lot
+ * first.
  *
- * If neither can be given it — no account behind the lead, which nothing
- * produces any more — the lot is left in `review` and the admins are told, so
- * it is never silently stuck.
+ * If neither can be given it — the account behind the lead is gone, which
+ * nothing produces any more — the lot goes unsold on the spot. There is no
+ * queue for a person to decide it from, so nothing is ever left waiting.
  */
 export async function closeBidding(
   client: PoolClient,
@@ -212,18 +213,27 @@ export async function closeBidding(
     }
   }
 
-  const admins = await client.query<{ id: number }>(
-    "SELECT id FROM users WHERE role = 'admin' AND status = 'active'",
+  await client.query(
+    `UPDATE auctions
+        SET outcome        = 'unsold',
+            settled_at     = COALESCE(settled_at, now()),
+            awarded_at     = now(),
+            version        = version + 1,
+            updated_at     = now()
+      WHERE lot_id = $1`,
+    [lotId],
   );
-  for (const admin of admins.rows) {
-    await enqueue(client, {
-      userId: admin.id,
-      channel: "inapp",
-      kind: "lot.review",
-      body: `${t.brand.name}: ${lot.code} — лот хаагдсан ч ялагчийг тогтоож чадсангүй. Ялагчийг тодруулна уу.`,
-      href: `/admin/lots/${encodeURIComponent(lotId)}`,
-      dedupeKey: `review:${lotId}`,
-    });
-  }
+  await announceDecision(client, lotId, lot.code, null, "лот худалдагдсангүй.");
+  await record(client, {
+    actorUserId: null,
+    action: "auction.unsold",
+    targetType: "lot",
+    targetId: lotId,
+    detail: {
+      reason: "no-winner-account",
+      lastPresser: lot.leader_paddle,
+      totalPresses: lot.current_pts,
+    },
+  });
   return false;
 }

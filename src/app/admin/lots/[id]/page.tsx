@@ -11,7 +11,7 @@ import {
 import { OUTCOME_LABEL } from "@/components/admin/outcome";
 import { getLot } from "@/lib/api";
 import { toHouseInput } from "@/lib/house-time";
-import { lot as adminLot, lotCandidates, reviewQueue } from "@/lib/repo/admin";
+import { lot as adminLot, lotCandidates } from "@/lib/repo/admin";
 import type { Lot } from "@/lib/types";
 import { requireAdmin } from "@/lib/session";
 import { lotDate, pts } from "@/lib/format";
@@ -25,10 +25,10 @@ export const metadata: Metadata = {
 /**
  * One lot, from the house's side.
  *
- * What the sale currently is — its bidders, details and controls — and the
- * decision itself: an admin names the winner of every lot, here in advance
- * while it still runs (it is handed over when it ends), or here or from the
- * dashboard's queue once its clocks have stopped.
+ * What the sale currently is — its pressers, details and controls — and the
+ * one decision an admin makes about it: an instant winner, chosen while it
+ * still runs. When it ends it is announced as theirs, or without a choice as
+ * the last presser's; nothing is decided after that.
  */
 export default async function AdminLotPage(
   props: PageProps<"/admin/lots/[id]">,
@@ -37,16 +37,14 @@ export default async function AdminLotPage(
   await requireAdmin();
   const { id } = await props.params;
 
-  const [row, queue, full, bidders] = await Promise.all([
+  const [row, full, bidders] = await Promise.all([
     adminLot(id),
-    reviewQueue(),
     getLot(id),
     lotCandidates(id),
   ]);
   if (!row || !full) notFound();
-  const pending = queue.find((l) => l.lotId === id) ?? null;
-  /* Still taking bids, by the stored row and not yet closed by its clocks. */
-  const live = !pending && row.outcome === "running";
+  /* Still taking presses: by the stored row, and not closed by its clocks. */
+  const live = row.outcome === "running" && full.status === "live";
 
   return (
     <AccountShell
@@ -99,37 +97,20 @@ export default async function AdminLotPage(
         picker, over the same pressers. The lot keeps running and goes to them
         when it ends, whoever pressed last.
       */}
-      {(live || (!pending && row.outcome === "scheduled")) && (
+      {(live || row.outcome === "scheduled") && (
         <Panel heading={t.admin.instantWinner} empty="—" isEmpty={false}>
-          {live && bidders.length > 0 ? (
+          {live ? (
             <WinnerPicker
               key={row.designatedUserId ?? "none"}
               lotId={row.lotId}
               candidates={bidders}
-              designate={{ current: row.designatedUserId }}
+              current={row.designatedUserId}
             />
           ) : (
             <p className="text-muted max-w-prose text-sm leading-relaxed">
-              {t.admin.reviewLater}
+              {t.admin.designateAfterPress}
             </p>
           )}
-        </Panel>
-      )}
-
-      {pending && (
-        <Panel heading={t.admin.reviewQueue} empty="—" isEmpty={false}>
-          <p className="text-ink-soft mb-4 text-sm">
-            <span className="eyebrow text-muted">{t.admin.reviewStanding}</span>{" "}
-            <span data-numerals>
-              {pending.standingPaddle ?? "—"} ·{" "}
-              {t.room.times(pending.standingPts)}
-            </span>
-          </p>
-          <WinnerPicker
-            lotId={pending.lotId}
-            candidates={pending.candidates}
-            defaultUserId={pending.designatedUserId}
-          />
         </Panel>
       )}
 
@@ -181,7 +162,7 @@ export default async function AdminLotPage(
                       )}
                       {b.status !== "active" && (
                         <span className="text-rust ml-2 text-xs">
-                          {t.admin.reviewSuspendedMark}
+                          {t.admin.suspendedMark}
                         </span>
                       )}
                     </td>

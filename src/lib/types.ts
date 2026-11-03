@@ -1,9 +1,8 @@
 /**
- * `review` is the gap between the clock stopping and the house naming a winner.
- * The lot is closed to bids and has no result yet — bidders are shown that it
- * is being checked rather than a hammer price that does not exist.
+ * There is no state between the clock stopping and the result: the lot is sold
+ * to its winner, or unsold, in the instant it closes.
  */
-export type LotStatus = "upcoming" | "live" | "review" | "sold" | "unsold";
+export type LotStatus = "upcoming" | "live" | "sold" | "unsold";
 
 /** Drives the generated placeholder artwork + the silhouette shown on a lot. */
 export type LotCategory =
@@ -154,10 +153,6 @@ export interface RoomState {
    * their first press, or when signed out.
    */
   yourCount: number | null;
-  /**
-   * `review` means bidding is over and an admin is deciding the winner. The
-   * room keeps its stream open through it — the award arrives as another push,
-   * so a bidder watching sees the result without reloading.
-   */
-  outcome: "running" | "review" | "sold" | "unsold";
+  /** Sold or unsold the instant the clocks close it, never in between. */
+  outcome: "running" | "sold" | "unsold";
 }

@@ -1,7 +1,12 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { getPool, query, queryOne } from "../db";
-import { settle, type EngineState, type SettledState } from "../auction-engine";
+import {
+  settle,
+  type EngineState,
+  type LiveOutcome,
+  type SettledState,
+} from "../auction-engine";
 import type { Bid, Lot, LotCategory, LotStatus, RoomState } from "../types";
 
 /**
@@ -41,6 +46,7 @@ const LOT_COLUMNS = `
     '{}'
   ) AS images,
   a.opens_at, a.round, a.current_pts, a.leader_paddle, a.leader_user_id,
+  (SELECT paddle FROM users WHERE id = a.designated_user_id) AS designated_paddle,
   a.bid_clock_ends_at, a.outcome, a.hammer_round, a.bid_count, a.settled_at
 `;
 
@@ -66,6 +72,11 @@ interface LotRow {
   current_pts: number;
   leader_paddle: string | null;
   leader_user_id: number | null;
+  /**
+   * Read only so the engine can name the winner the instant the lot closes.
+   * Never copied onto anything a bidder is sent while it runs.
+   */
+  designated_paddle: string | null;
   bid_clock_ends_at: Date;
   outcome: EngineState["outcome"];
   hammer_round: number | null;
@@ -79,15 +90,15 @@ function engineStateOf(row: LotRow): EngineState {
     round: row.round,
     currentPts: row.current_pts,
     leaderPaddle: row.leader_paddle,
+    designatedPaddle: row.designated_paddle,
     bidClockEndsAt: row.bid_clock_ends_at.getTime(),
     outcome: row.outcome,
   };
 }
 
-const STATUS_OF: Record<EngineState["outcome"], LotStatus> = {
+const STATUS_OF: Record<LiveOutcome, LotStatus> = {
   scheduled: "upcoming",
   running: "live",
-  review: "review",
   sold: "sold",
   unsold: "unsold",
 };
@@ -180,21 +191,10 @@ export async function getUpcomingLots(): Promise<Lot[]> {
   return lots.filter((l) => l.status === "upcoming");
 }
 
-/**
- * Lots that are over, including the ones still waiting on a decision.
- *
- * A lot in `review` is deliberately in here rather than nowhere. Its clock has
- * stopped, so it is not live; it has no hammer price, so it is not a result
- * yet — and leaving it out of both would make it vanish from the catalogue for
- * as long as the house takes to decide, which is exactly the window in which
- * the people who bid on it come looking.
- */
+/** Lots that are over. */
 export async function getResultLots(): Promise<Lot[]> {
   const lots = await selectLots("ORDER BY a.opens_at DESC");
-  return lots.filter(
-    (l) =>
-      l.status === "review" || l.status === "sold" || l.status === "unsold",
-  );
+  return lots.filter((l) => l.status === "sold" || l.status === "unsold");
 }
 
 /** The lot the hero and header CTA point at — the longest-running live one. */

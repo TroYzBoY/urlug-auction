@@ -67,6 +67,7 @@ interface AuctionRow {
   current_pts: number;
   leader_paddle: string | null;
   leader_user_id: number | null;
+  designated_paddle: string | null;
   bid_clock_ends_at: Date;
   outcome: EngineState["outcome"];
   press_cost_pts: number;
@@ -88,7 +89,10 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
     /* ── 1. Lock ────────────────────────────────────────────────────────── */
     const auctionRes = await client.query<AuctionRow>(
       `SELECT a.lot_id, a.opens_at, a.round, a.current_pts, a.leader_paddle,
-              a.leader_user_id, a.bid_clock_ends_at, a.outcome, l.press_cost_pts
+              a.leader_user_id,
+              (SELECT paddle FROM users WHERE id = a.designated_user_id)
+                AS designated_paddle,
+              a.bid_clock_ends_at, a.outcome, l.press_cost_pts
          FROM auctions a JOIN lots l ON l.id = a.lot_id
         WHERE a.lot_id = $1 FOR UPDATE OF a`,
       [args.lotId],
@@ -140,6 +144,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
         round: row.round,
         currentPts: row.current_pts,
         leaderPaddle: row.leader_paddle,
+        designatedPaddle: row.designated_paddle,
         bidClockEndsAt: row.bid_clock_ends_at.getTime(),
         outcome: row.outcome,
       },
@@ -158,10 +163,9 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
         /*
          * And hand it to its winner. Whichever of this and the ticker settles
          * the lot first must do it: the ticker only revisits lots that are
-         * still running, so a lot this left in `review` would never be handed
-         * over.
+         * still running, so a lot this sold would never be handed over.
          */
-        if (live.outcome === "review") {
+        if (live.outcome === "sold") {
           await closeBidding(client, args.lotId);
         }
       }
@@ -343,11 +347,10 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
  * Shared by the bid path and the ticker so there is one definition of what
  * "settled" looks like on disk.
  *
- * `settled_at` is stamped for `review` as well as for the two final outcomes,
- * and it means the same thing in all three: the moment BIDDING stopped. When a
- * lot is later awarded, `awarded_at` records when the house decided — two
- * columns because they are two facts, and a review that sat for three days
- * should not be able to backdate itself.
+ * `settled_at` is stamped for both final outcomes, and means the same thing in
+ * each: the moment PRESSING stopped. `awarded_at` is stamped by the handover
+ * (`grantLot`) — the same instant now, but two facts all the same, and the
+ * record of a lot an older version left waiting keeps both.
  *
  * ⚠ `round_ends_at` is written here, and has to be.
  *
@@ -380,7 +383,7 @@ export async function persistSettlement(
             hammer_round      = COALESCE($5::int, hammer_round),
             settled_at        = COALESCE(
                                   settled_at,
-                                  CASE WHEN $3::auction_outcome IN ('review', 'sold', 'unsold')
+                                  CASE WHEN $3::auction_outcome IN ('sold', 'unsold')
                                        THEN to_timestamp($6::double precision / 1000.0)
                                   END),
             version           = version + 1,

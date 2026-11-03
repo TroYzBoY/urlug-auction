@@ -34,18 +34,23 @@ import {
  */
 
 /**
- * `review` sits between the clock running out and the lot having a winner.
+ * The clocks decide when pressing stops, and the same instant decides who takes
+ * the lot: the instant winner if an admin chose one while it ran, the last
+ * presser otherwise (`winnerOf`). Nobody decides anything afterwards, so a lot
+ * the clocks have closed is sold or unsold — it never waits.
  *
- * The clocks decide when BIDDING stops. They do not decide who takes the lot —
- * a person does, from the admin dashboard, and until they have the lot is
- * neither running nor sold. Bidders see it as "being checked"; the engine sees
- * it as terminal, because there is nothing left for a clock to do to it.
+ * `review` is still a value of the database enum, because Postgres cannot drop
+ * one. Nothing writes it any more: a row left there from when an admin named
+ * every winner by hand is settled as a lot whose clock has just run out.
  */
 export type Outcome = "scheduled" | "running" | "review" | "sold" | "unsold";
 
-/** States no clock can move out of. Only a person (or an admin action) can. */
-export function isTerminal(outcome: Outcome): boolean {
-  return outcome === "review" || outcome === "sold" || outcome === "unsold";
+/** Every outcome `settle` can return. */
+export type LiveOutcome = Exclude<Outcome, "review">;
+
+/** States no clock can move out of. */
+export function isTerminal(outcome: Outcome): outcome is "sold" | "unsold" {
+  return outcome === "sold" || outcome === "unsold";
 }
 
 /** The subset of the `auctions` row the engine reasons about. */
@@ -56,12 +61,19 @@ export interface EngineState {
   currentPts: number;
   /** null before the first bid — an unanswered lot goes unsold, not sold. */
   leaderPaddle: string | null;
+  /**
+   * The instant winner an admin chose while the lot runs, or null. It takes
+   * the lot over the last presser the moment the clocks close it; until then
+   * nothing a bidder reads carries it.
+   */
+  designatedPaddle: string | null;
   /** Epoch ms. Reset to the round's full clock by every accepted bid. */
   bidClockEndsAt: number;
   outcome: Outcome;
 }
 
-export interface SettledState extends EngineState {
+export interface SettledState extends Omit<EngineState, "outcome"> {
+  outcome: LiveOutcome;
   /** Epoch ms the current round rolls over. Derived, never stored as truth. */
   roundEndsAt: number;
   /** Epoch ms the terminal event occurred, once outcome is sold/unsold. */
@@ -83,16 +95,24 @@ export function saleEndsAt(opensAt: number): number {
 }
 
 /**
+ * Who takes a lot whose clocks have closed: the instant winner if an admin
+ * chose one, the last presser otherwise. Null for a lot nobody pressed.
+ */
+export function winnerOf(state: EngineState): string | null {
+  return state.designatedPaddle ?? state.leaderPaddle;
+}
+
+/**
  * Where this auction actually is at `now`.
  *
  * Terminal states are returned untouched: a sold lot does not un-sell because
- * time passed, and a lot awaiting review does not award itself if nobody looks
- * at it for a week.
+ * time passed.
  */
 export function settle(state: EngineState, now: number): SettledState {
   if (isTerminal(state.outcome)) {
     return {
       ...state,
+      outcome: state.outcome,
       roundEndsAt: roundEndsAt(state.opensAt, state.round),
       settledAt: null,
       hammerRound: null,
@@ -100,8 +120,27 @@ export function settle(state: EngineState, now: number): SettledState {
     };
   }
 
+  /*
+   * Left waiting for a person by an older version. Its pressing stopped long
+   * ago, so it is decided now, as if its clock had just run out; the stored
+   * stamps of when that happened stand.
+   */
+  if (state.outcome === "review") {
+    const winner = winnerOf(state);
+    return {
+      ...state,
+      outcome: winner ? "sold" : "unsold",
+      leaderPaddle: winner,
+      roundEndsAt: roundEndsAt(state.opensAt, state.round),
+      settledAt: null,
+      hammerRound: null,
+      changed: true,
+    };
+  }
+
   let round = state.round;
-  let outcome: Outcome = state.outcome;
+  let outcome: LiveOutcome = state.outcome;
+  let leaderPaddle = state.leaderPaddle;
   let bidClockEnds = state.bidClockEndsAt;
   let changed = false;
   let settledAt: number | null = null;
@@ -166,14 +205,12 @@ export function settle(state: EngineState, now: number): SettledState {
     if (round >= TOTAL_ROUNDS) {
       /*
        * There is no round 7 to move up to, so whichever clock ran out, the
-       * sale is over.
-       *
-       * `review`, not `sold`. The clock decides that bidding is finished; it
-       * does not decide who takes the lot — see the note on Outcome. A lot
-       * nobody bid on has nothing to review and goes straight to unsold rather
-       * than sitting in a queue with no candidates to choose between.
+       * sale is over — and in the same instant it has its winner, so every
+       * reader shows the result without waiting for anything to be written.
+       * A lot nobody pressed has nobody to give it to and goes unsold.
        */
-      outcome = state.leaderPaddle ? "review" : "unsold";
+      leaderPaddle = winnerOf(state);
+      outcome = leaderPaddle ? "sold" : "unsold";
       settledAt = nextEvent;
       hammerRound = round;
       changed = true;
@@ -198,6 +235,7 @@ export function settle(state: EngineState, now: number): SettledState {
     ...state,
     round,
     outcome,
+    leaderPaddle,
     bidClockEndsAt: bidClockEnds,
     roundEndsAt: roundEndsAt(state.opensAt, round),
     settledAt,
@@ -208,7 +246,7 @@ export function settle(state: EngineState, now: number): SettledState {
 
 /**
  * The next moment this auction needs attention, or null if no clock will move
- * it again — which includes `review`, where what it is waiting for is a person.
+ * it again.
  * The ticker sleeps until the earliest of these across all live lots rather
  * than polling on a fixed interval it has to guess at.
  */

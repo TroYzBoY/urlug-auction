@@ -12,7 +12,6 @@ import { coverOf, type Lot, type LotStatus } from "@/lib/types";
 const STATUS: Record<LotStatus, string> = {
   live: t.room.live,
   upcoming: t.home.upcoming,
-  review: t.lot.statusReview,
   sold: t.lot.statusSold,
   unsold: t.lot.statusUnsold,
 };

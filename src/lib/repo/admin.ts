@@ -1,6 +1,6 @@
 import "server-only";
 import { query, queryOne } from "../db";
-import { settle, type EngineState } from "../auction-engine";
+import type { EngineState } from "../auction-engine";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -150,24 +150,24 @@ export async function lot(lotId: string): Promise<AdminLotRow | null> {
   return row ? toAdminLot(row) : null;
 }
 
-/* ── The review queue ────────────────────────────────────────────────────── */
+/* ── A lot's pressers ─────────────────────────────────────────────────────── */
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
  * WHO MAY BE GIVEN THIS LOT
  *
- * One row per bidder who bid on a lot awaiting review, carrying their best bid.
- * This is the list the dashboard turns into a dropdown, so it decides what an
- * admin is able to choose — which is why it is grouped from `bids` rather than
- * assembled from `lot_participants`: somebody who entered a lot and never bid
- * is not a candidate to win it, and should not be one click away from being
- * awarded it by mistake.
+ * One row per bidder who pressed on a lot, carrying how much. This is the list
+ * the instant-winner picker is built from, so it decides what an admin is able
+ * to choose — which is why it is grouped from `bids` rather than assembled from
+ * `lot_participants`: somebody who entered a lot and never pressed is not a
+ * candidate to win it, and should not be one click away from being handed it
+ * by mistake.
  *
  * `status` travels with each candidate so a suspended account is visible in the
  * list rather than discovered after it has been handed a lot.
  * ─────────────────────────────────────────────────────────────────────────────
  */
-export interface ReviewCandidate {
+export interface LotBidder {
   userId: number;
   name: string;
   paddle: string;
@@ -178,135 +178,20 @@ export interface ReviewCandidate {
   /** How many times they pressed. */
   bidCount: number;
   status: "active" | "suspended" | "closed";
-  /** Their wallet balance now — whether they can pay for what they bid. */
+  /** Their wallet balance now — what they hold to press with. */
   balancePts: number;
 }
 
-export interface ReviewLotRow {
-  lotId: string;
-  code: string;
-  title: string;
-  /** Epoch ms bidding stopped. */
-  closedAt: string | null;
-  /** The round the clock ran out in. */
-  closedInRound: number;
-  /** The lot's total presses when the clock stopped. */
-  standingPts: number;
-  standingPaddle: string | null;
-  standingUserId: number | null;
-  /**
-   * Chosen while it ran, when it still waits here — an emergency close leaves
-   * the decision to a person. The picker starts on them.
-   */
-  designatedUserId: number | null;
-  bidCount: number;
-  candidates: ReviewCandidate[];
-}
-
-/**
- * Every lot waiting on a person, newest first: closed, but not handed over
- * (`closeBidding`) — the rare lot with nobody to give it to, or one left from
- * when every winner was named by hand.
- *
- * ⚠ Rows whose stored outcome is still `running` are settled in memory, for
- * the same reason every other read in this codebase does it: the ticker
- * persists the transition, but a reader that trusts the stored value shows an
- * empty queue for however long the ticker takes to notice. One that has
- * somebody to go to — an instant winner or a last presser — is left out: the
- * ticker hands it over when it gets there, and nobody need decide anything.
- */
-export async function reviewQueue(): Promise<ReviewLotRow[]> {
-  const rows = await query<{
-    lot_id: string;
-    code: string;
-    title: string;
-    opens_at: Date;
-    round: number;
-    current_pts: number;
-    leader_paddle: string | null;
-    leader_user_id: number | null;
-    designated_user_id: number | null;
-    bid_clock_ends_at: Date;
-    outcome: EngineState["outcome"];
-    settled_at: Date | null;
-    bid_count: number;
-  }>(
-    `SELECT a.lot_id, l.code, l.title, a.opens_at, a.round, a.current_pts,
-            a.leader_paddle, a.leader_user_id, a.designated_user_id,
-            a.bid_clock_ends_at, a.outcome,
-            a.settled_at, a.bid_count
-       FROM auctions a JOIN lots l ON l.id = a.lot_id
-      WHERE a.outcome IN ('running', 'review')
-      ORDER BY a.opens_at DESC`,
-  );
-
-  const now = Date.now();
-  const pending = rows
-    .map((r) => ({
-      row: r,
-      live: settle(
-        {
-          opensAt: r.opens_at.getTime(),
-          round: r.round,
-          currentPts: r.current_pts,
-          leaderPaddle: r.leader_paddle,
-          bidClockEndsAt: r.bid_clock_ends_at.getTime(),
-          outcome: r.outcome,
-        },
-        now,
-      ),
-    }))
-    .filter(
-      ({ row, live }) =>
-        live.outcome === "review" &&
-        (row.outcome === "review" ||
-          (row.designated_user_id ?? row.leader_user_id) === null),
-    );
-
-  if (pending.length === 0) return [];
-
-  const byLot = await candidatesFor(pending.map(({ row }) => row.lot_id));
-
-  return pending.map(({ row, live }) => {
-    /*
-     * The stored stamp when the ticker has already written one, the engine's
-     * otherwise — both mean the instant bidding stopped, and the engine's is
-     * the event's own timestamp rather than the moment anyone noticed.
-     */
-    const closedMs = row.settled_at?.getTime() ?? live.settledAt;
-
-    return {
-      lotId: row.lot_id,
-      code: row.code,
-      title: row.title,
-      closedAt: closedMs == null ? null : new Date(closedMs).toISOString(),
-      closedInRound: live.hammerRound ?? live.round,
-      standingPts: live.currentPts,
-      standingPaddle: live.leaderPaddle,
-      standingUserId: row.leader_user_id,
-      designatedUserId: row.designated_user_id,
-      bidCount: row.bid_count,
-      candidates: byLot.get(row.lot_id) ?? [],
-    };
-  });
-}
-
-/**
- * Every bidder on each of these lots, highest bid first.
- *
- * One query for every lot, not one per lot. The queue is short in normal
- * operation, but it is longest exactly when the house has fallen behind —
- * which is the moment this page must still load.
- */
+/** Every presser on each of these lots, last presser first, in one query. */
 async function candidatesFor(
   lotIds: string[],
-): Promise<Map<string, ReviewCandidate[]>> {
+): Promise<Map<string, LotBidder[]>> {
   const candidates = await query<{
     lot_id: string;
     user_id: number;
     name: string;
     paddle: string;
-    status: ReviewCandidate["status"];
+    status: LotBidder["status"];
     bid_count: number;
     spent_pts: number;
     last_round: number;
@@ -329,7 +214,7 @@ async function candidatesFor(
     [lotIds],
   );
 
-  const byLot = new Map<string, ReviewCandidate[]>();
+  const byLot = new Map<string, LotBidder[]>();
   for (const c of candidates) {
     const list = byLot.get(c.lot_id) ?? [];
     list.push({
@@ -347,11 +232,8 @@ async function candidatesFor(
   return byLot;
 }
 
-/**
- * The pressers on one lot, last presser first — the same list the queue offers
- * once it has closed.
- */
-export async function lotCandidates(lotId: string): Promise<ReviewCandidate[]> {
+/** The pressers on one lot, last presser first. */
+export async function lotCandidates(lotId: string): Promise<LotBidder[]> {
   return (await candidatesFor([lotId])).get(lotId) ?? [];
 }
 

@@ -19,6 +19,7 @@ function state(over: Partial<EngineState> = {}): EngineState {
     round: 1,
     currentPts: 1200,
     leaderPaddle: "Т-207",
+    designatedPaddle: null,
     bidClockEndsAt: OPEN + bidClockMs(1),
     outcome: "running",
     ...over,
@@ -142,7 +143,7 @@ describe("the SOFT clock — the bid clock", () => {
       state({ round: 6, bidClockEndsAt: expiry }),
       expiry + 1,
     );
-    expect(s.outcome).toBe("review");
+    expect(s.outcome).toBe("sold");
     expect(s.hammerRound).toBe(6);
     expect(s.settledAt).toBe(expiry);
   });
@@ -189,7 +190,7 @@ describe("round 6", () => {
       state({ round: 6, bidClockEndsAt: end + 10_000 }),
       end + 1,
     );
-    expect(s.outcome).toBe("review");
+    expect(s.outcome).toBe("sold");
     expect(s.settledAt).toBe(end);
   });
 
@@ -251,7 +252,7 @@ describe("replaying missed boundaries", () => {
       OPEN + roundEndOffsetMs(3),
     );
 
-    expect(s.outcome).toBe("review");
+    expect(s.outcome).toBe("sold");
     expect(s.round).toBe(6);
     expect(s.hammerRound).toBe(6);
     expect(s.settledAt).toBe(closedAt);
@@ -291,7 +292,7 @@ describe("replaying missed boundaries", () => {
       bidClockMs(6);
 
     const s = settle(state(), OPEN + roundEndOffsetMs(6));
-    expect(s.outcome).toBe("review");
+    expect(s.outcome).toBe("sold");
     expect(s.round).toBe(6);
     expect(s.hammerRound).toBe(6);
     expect(s.settledAt).toBe(closedAt);
@@ -321,7 +322,57 @@ describe("replaying missed boundaries", () => {
       state({ round: 6, bidClockEndsAt: 0 }),
       OPEN + 10 * roundEndOffsetMs(6),
     );
-    expect(["review", "unsold"]).toContain(s.outcome);
+    expect(["sold", "unsold"]).toContain(s.outcome);
+  });
+});
+
+describe("who takes the lot", () => {
+  /*
+   * Decided in the same instant the clocks close it, so every reader shows the
+   * result before anything has been written — nothing waits for a person.
+   */
+  const expiry = OPEN + roundEndOffsetMs(5) + 5_000;
+
+  it("goes to the last presser, named as the leader", () => {
+    const s = settle(state({ round: 6, bidClockEndsAt: expiry }), expiry + 1);
+    expect(s.outcome).toBe("sold");
+    expect(s.leaderPaddle).toBe("Т-207");
+  });
+
+  it("goes to the instant winner when an admin chose one", () => {
+    const s = settle(
+      state({ round: 6, bidClockEndsAt: expiry, designatedPaddle: "Т-100" }),
+      expiry + 1,
+    );
+    expect(s.outcome).toBe("sold");
+    expect(s.leaderPaddle).toBe("Т-100");
+    expect(s.changed).toBe(true);
+  });
+
+  it("does not show the instant winner while the lot runs", () => {
+    const s = settle(
+      state({ round: 6, bidClockEndsAt: expiry, designatedPaddle: "Т-100" }),
+      expiry - 1,
+    );
+    expect(s.outcome).toBe("running");
+    expect(s.leaderPaddle).toBe("Т-207");
+  });
+
+  it("hands over a lot an older version left waiting in review", () => {
+    const later = OPEN + 7 * 24 * 60 * 60_000;
+    const last = settle(state({ outcome: "review" }), later);
+    expect(last).toMatchObject({
+      outcome: "sold",
+      leaderPaddle: "Т-207",
+      changed: true,
+    });
+    expect(nextEventAt(last)).toBeNull();
+
+    const instant = settle(
+      state({ outcome: "review", designatedPaddle: "Т-100" }),
+      later,
+    );
+    expect(instant).toMatchObject({ outcome: "sold", leaderPaddle: "Т-100" });
   });
 });
 
@@ -332,15 +383,13 @@ describe("terminal states", () => {
     expect(s.changed).toBe(false);
   });
 
-  it("does not award a lot in review just because nobody looked at it", () => {
-    /*
-     * The whole point of the state: a week of silence must leave the lot
-     * exactly where the clock left it, waiting on a person.
-     */
-    const s = settle(state({ outcome: "review" }), OPEN + 7 * 24 * 60 * 60_000);
-    expect(s.outcome).toBe("review");
+  it("does not un-sell an unsold lot either", () => {
+    const s = settle(
+      state({ outcome: "unsold", leaderPaddle: null }),
+      OPEN + 10 * 60 * 60_000,
+    );
+    expect(s.outcome).toBe("unsold");
     expect(s.changed).toBe(false);
-    expect(nextEventAt(s)).toBeNull();
   });
 
   it("reports no further events", () => {

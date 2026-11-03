@@ -56,10 +56,10 @@ export function BidPanel({
   /*
    * The result.
    *
-   * `review` never reaches this component — AuctionRoom swaps the whole panel
-   * for DecisionPanel while the lot closes. So this only ever appears as the END
-   * of that wait, arriving over the stream, and it comes in with a short rise to
-   * mark that the answer has landed.
+   * The closing moment never reaches this component — AuctionRoom swaps the
+   * whole panel for DecisionPanel while the lot closes. So this only ever
+   * appears as the END of that wait, arriving over the stream, and it comes in
+   * with a short rise to mark that the answer has landed.
    *
    * The rise starts from a dimmed panel rather than an invisible one. Motion
    * renders `initial` into the server HTML, and a panel that began at opacity 0

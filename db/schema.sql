@@ -164,22 +164,18 @@ CREATE TABLE IF NOT EXISTS auctions (
 );
 
 -- The ticker scans for auctions whose clocks are due. Both predicates are
--- cheap because settled rows drop out of the index — and so do rows in
--- `review`, which are waiting on a person rather than on a clock.
+-- cheap because settled rows drop out of the index.
 CREATE INDEX IF NOT EXISTS auctions_due_idx
   ON auctions (bid_clock_ends_at, round_ends_at)
   WHERE outcome IN ('scheduled', 'running');
 
--- ── Review, and who was awarded the lot ──────────────────────────────────────
+-- ── Who was awarded the lot ──────────────────────────────────────────────────
 --
--- A lot whose clocks run out does not sell itself. Bidding closes, the lot
--- moves to `review`, and a person decides who takes it — the standing leader
--- nearly always, but the house has to be able to pass over a bid it will not
--- honour without that decision being a hand-written UPDATE against production.
---
--- `review` is terminal as far as the engine is concerned: no more rounds, no
--- more bids, no clock. That is why it is absent from `auctions_due_idx` above —
--- the ticker has nothing left to do with these rows.
+-- `review` was where a closed lot waited for a person to name its winner. Lots
+-- no longer wait: the instant the clocks close one it is sold to its winner —
+-- the instant winner below, or the last presser — or unsold if nobody pressed.
+-- The value stays because Postgres cannot drop an enum value; nothing writes
+-- it, and the ticker hands over any row an older version left there.
 --
 -- ⚠ ADD VALUE runs inside migrate.ts's single transaction, which Postgres 12+
 -- allows *provided the new value is not used in the same transaction*. Nothing
@@ -187,26 +183,24 @@ CREATE INDEX IF NOT EXISTS auctions_due_idx
 -- or this file stops applying to any database that predates the value.
 ALTER TYPE auction_outcome ADD VALUE IF NOT EXISTS 'review';
 
--- When the decision was made, and by whom. `settled_at` already records when
--- BIDDING stopped; these record when the house acted on it, which is a
--- different moment and sometimes a much later one.
+-- When the lot was handed over, and by whom: the admin who chose its instant
+-- winner, NULL for the last presser. `settled_at` records when PRESSING
+-- stopped — the same instant now, but kept apart for lots decided by hand
+-- under an older version, when the two could be days apart.
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS awarded_at TIMESTAMPTZ;
 ALTER TABLE auctions ADD COLUMN IF NOT EXISTS awarded_by BIGINT
   REFERENCES users (id) ON DELETE SET NULL;
 
--- An admin names the winner of every lot: it waits in `review` until
--- `awardLot` or `declareUnsold` in src/lib/repo/admin-write.ts.
---
--- `manual_award` used to choose, per lot, between that and the clock handing
--- the lot to the standing leader. With every lot decided by hand it means
--- nothing, so it goes. Lots the clock already sold keep `awarded_by` NULL,
--- which is how the record still tells them apart.
+-- `manual_award` used to choose, per lot, between a person naming the winner
+-- and the clock handing the lot to the standing leader. Nobody names a winner
+-- after the fact any more, so it means nothing and goes. Lots the clock sold
+-- keep `awarded_by` NULL, which is how the record still tells them apart.
 ALTER TABLE auctions DROP COLUMN IF EXISTS manual_award;
 
 -- A winner chosen while the lot is still taking bids. Bidding carries on as
 -- normal; when it stops, the lot goes straight to this bidder at their own top
 -- bid (`closeBidding` in src/lib/repo/award.ts), and `designated_by` becomes
--- `awarded_by`. NULL: nobody chose, and the lot waits in `review`.
+-- `awarded_by`. NULL: nobody chose, and the last presser takes it.
 --
 -- Server-side only, like every decision: no state a bidder can read carries
 -- it, so the room looks the same until the result is announced.

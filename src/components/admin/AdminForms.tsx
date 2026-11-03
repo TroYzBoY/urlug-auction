@@ -4,12 +4,10 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
   adjustBalanceAction,
-  awardWinnerAction,
   cancelAuctionAction,
   closeAuctionAction,
   createLotAction,
   createUserAction,
-  declareUnsoldAction,
   designateWinnerAction,
   grantBonusAction,
   markContactHandledAction,
@@ -821,11 +819,6 @@ export function AuctionControls({
   >(rescheduleAction, IDLE);
 
   const [confirming, setConfirming] = useState<"close" | "cancel" | null>(null);
-  /*
-   * `review` is deliberately NOT settled here. A lot awaiting a decision can
-   * still be cancelled outright — the fees go back and nobody wins — which is
-   * the only escape from a sale that should not have run.
-   */
   const settled = outcome === "sold" || outcome === "unsold";
 
   if (settled) {
@@ -913,10 +906,10 @@ export function AuctionControls({
   );
 }
 
-/* ── Naming a winner ─────────────────────────────────────────────────────── */
+/* ── The instant winner ──────────────────────────────────────────────────── */
 
 /**
- * One candidate, as the dashboard needs them.
+ * One candidate, as the picker needs them.
  *
  * Declared here rather than imported from `@/lib/repo/admin`, which is
  * `server-only`. A type-only import would be erased, but it would also invite
@@ -935,78 +928,62 @@ export interface WinnerCandidate {
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- * THE DECISION, AS A FORM
+ * THE INSTANT WINNER, AS A FORM
  *
- * Two controls, deliberately unequal in weight. The dropdown defaults to the
- * last presser, because that is who the format gives the lot to, and an
- * operator should be able to confirm it without reading. What costs a
- * deliberate act is DEPARTING from it: choosing anyone else raises a warning
- * above the note field, and the note is what the audit row carries.
+ * For a lot that is still taking presses. It keeps running, and the moment its
+ * clocks stop it is announced as the chosen bidder's (`designateWinner`);
+ * without a choice it goes to the last presser. Nothing is decided after it
+ * ends, so there is no "unsold" here — that is «Хаах» or «Цуцлах» in the lot's
+ * controls.
  *
- * Giving the lot to nobody is a separate, two-step control rather than an
- * option in the same dropdown. It is not a kind of winner, and a list where
- * "nobody" sits one arrow-key away from a person is a list that eventually
- * awards the wrong thing.
+ * The dropdown starts on whoever is chosen now, else on the last presser.
+ * Choosing anybody other than the last presser raises a warning above the note
+ * field, and the note is what the audit row carries.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 export function WinnerPicker({
   lotId,
   candidates,
-  defaultUserId = null,
-  designate,
+  current: currentUserId,
 }: {
   lotId: string;
   candidates: WinnerCandidate[];
-  /** Who the dropdown starts on, when not the standing leader. */
-  defaultUserId?: number | null;
-  /**
-   * The lot is still taking bids, so the choice is made in advance: the lot
-   * keeps running and goes to this bidder when it ends (`designateWinner`).
-   * `current` is whoever is chosen now. There is no "unsold" here — that is
-   * «Хаах» in the lot's controls, then a decision.
-   */
-  designate?: { current: number | null };
+  /** Whoever is chosen now, or null. */
+  current: number | null;
 }) {
-  const [awardState, awardFormAction] = useActionState<AdminState, FormData>(
-    designate ? designateWinnerAction : awardWinnerAction,
+  const [chooseState, chooseFormAction] = useActionState<AdminState, FormData>(
+    designateWinnerAction,
     IDLE,
   );
   const [clearState, clearFormAction] = useActionState<AdminState, FormData>(
     designateWinnerAction,
     IDLE,
   );
-  const [unsoldState, unsoldFormAction] = useActionState<AdminState, FormData>(
-    declareUnsoldAction,
-    IDLE,
-  );
 
   /* Candidates arrive last presser first, so the would-be winner is [0]. */
   const standing = candidates[0] ?? null;
-  const start =
-    candidates.find(
-      (c) => c.userId === (designate?.current ?? defaultUserId),
-    ) ?? standing;
-  const [chosen, setChosen] = useState<number | null>(start?.userId ?? null);
-  const [confirmingUnsold, setConfirmingUnsold] = useState(false);
+  const current = candidates.find((c) => c.userId === currentUserId) ?? null;
+  const [chosen, setChosen] = useState<number | null>(
+    (current ?? standing)?.userId ?? null,
+  );
 
   if (candidates.length === 0) {
-    return <p className="text-muted text-sm">{t.admin.reviewNoCandidates}</p>;
+    return (
+      <p className="text-muted max-w-prose text-sm leading-relaxed">
+        {t.admin.designateAfterPress}
+      </p>
+    );
   }
 
-  const current = designate
-    ? (candidates.find((c) => c.userId === designate.current) ?? null)
-    : null;
   const overriding = standing !== null && chosen !== standing.userId;
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={awardFormAction} className="flex flex-col gap-2.5">
+      <form action={chooseFormAction} className="flex flex-col gap-2.5">
         <input type="hidden" name="lotId" value={lotId} />
-        {designate && (
-          <p className="text-muted max-w-prose text-xs leading-relaxed">
-            {t.admin.designateHint}
-          </p>
-        )}
+        <p className="text-muted max-w-prose text-xs leading-relaxed">
+          {t.admin.designateHint}
+        </p>
         {current && (
           <p data-numerals className="text-ink text-sm font-medium">
             {t.admin.designatedNow(`${current.name} · ${current.paddle}`)}
@@ -1014,7 +991,7 @@ export function WinnerPicker({
         )}
 
         <label className="block">
-          <span className="eyebrow">{t.admin.reviewPickWinner}</span>
+          <span className="eyebrow">{t.admin.pickWinner}</span>
           <select
             name="winnerUserId"
             value={chosen ?? ""}
@@ -1024,9 +1001,7 @@ export function WinnerPicker({
             {candidates.map((c) => (
               <option key={c.userId} value={c.userId}>
                 {`${c.name} · ${c.paddle} — ${c.bidCount} удаа дарсан`}
-                {c.status !== "active"
-                  ? ` · ${t.admin.reviewSuspendedMark}`
-                  : ""}
+                {c.status !== "active" ? ` · ${t.admin.suspendedMark}` : ""}
               </option>
             ))}
           </select>
@@ -1050,27 +1025,12 @@ export function WinnerPicker({
           placeholder={t.admin.winnerNotePlaceholder}
           className={field}
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div>
           <Submit
-            label={
-              !designate
-                ? t.admin.declareWinner
-                : current
-                  ? t.admin.designateChange
-                  : t.admin.designateSubmit
-            }
+            label={current ? t.admin.designateChange : t.admin.designateSubmit}
           />
-          {!designate && (
-            <button
-              type="button"
-              onClick={() => setConfirmingUnsold((o) => !o)}
-              className="eyebrow text-muted hover:text-rust h-10 px-1 transition-colors"
-            >
-              {t.admin.declareUnsold}
-            </button>
-          )}
         </div>
-        <Result state={awardState} />
+        <Result state={chooseState} />
       </form>
 
       {current && (
@@ -1086,27 +1046,6 @@ export function WinnerPicker({
             </button>
           </div>
           <Result state={clearState} />
-        </form>
-      )}
-
-      {confirmingUnsold && (
-        <form
-          action={unsoldFormAction}
-          className="border-line flex flex-col gap-2 border-t pt-3"
-        >
-          <input type="hidden" name="lotId" value={lotId} />
-          <p className="text-rust text-xs leading-relaxed">
-            {t.admin.declareUnsoldWarning}
-          </p>
-          <input
-            name="reason"
-            required
-            minLength={4}
-            placeholder={t.admin.reasonPlaceholder}
-            className={field}
-          />
-          <Submit label={t.admin.confirmDeclareUnsold} danger />
-          <Result state={unsoldState} />
         </form>
       )}
     </div>

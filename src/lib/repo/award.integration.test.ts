@@ -17,8 +17,11 @@ import {
  *   • the lot is handed over in the same transaction that closes it — to the
  *     instant winner if an admin chose one, to the last presser otherwise —
  *     whichever of the ticker, a late press and an admin's «Хаах» closes it
- *   • nothing waits for a person, except a lot with nobody to give it to
- *   • a user who never pressed on the lot cannot be given it, however the call
+ *   • every read shows that winner the instant the clocks stop, before the
+ *     ticker has written anything
+ *   • nothing ever waits for a person: a lot with nobody to give it to is
+ *     unsold, and one an older version left in review is handed over
+ *   • a user who never pressed on the lot cannot be chosen, however the call
  *     arrives
  *
  * None of these can be checked against a mock: the first is about a lock, and
@@ -30,11 +33,10 @@ const url = testDatabaseUrl();
 process.env.DATABASE_URL = url;
 
 /* Imported after DATABASE_URL is set — see the note in bids.integration.test.ts. */
-let awardLot: typeof import("./admin-write").awardLot;
-let declareUnsold: typeof import("./admin-write").declareUnsold;
 let designateWinner: typeof import("./admin-write").designateWinner;
 let closeAuction: typeof import("./admin-write").closeAuction;
-let reviewQueue: typeof import("./admin").reviewQueue;
+let getLot: typeof import("./lots").getLot;
+let getRoomState: typeof import("./lots").getRoomState;
 let settleDueAuctions: typeof import("../ticker").settleDueAuctions;
 let placeBid: typeof import("./bids").placeBid;
 let db: typeof import("../db") | null = null;
@@ -44,9 +46,8 @@ const LOT = "900";
 
 beforeAll(async () => {
   await applySchema(url);
-  ({ awardLot, declareUnsold, designateWinner, closeAuction } =
-    await import("./admin-write"));
-  ({ reviewQueue } = await import("./admin"));
+  ({ designateWinner, closeAuction } = await import("./admin-write"));
+  ({ getLot, getRoomState } = await import("./lots"));
   ({ settleDueAuctions } = await import("../ticker"));
   ({ placeBid } = await import("./bids"));
   db = await import("../db");
@@ -120,7 +121,7 @@ async function seedClosedLot({
 
 /**
  * The same lot with no account behind its lead — what nothing produces any
- * more, and so the one way a lot still ends up waiting for a person.
+ * more, and so the one lot that has nobody to go to.
  */
 async function seedStuckLot(opts: { bidClockMsFromNow?: number } = {}) {
   const ids = await seedClosedLot(opts);
@@ -174,7 +175,6 @@ describe("when the clocks close a lot", () => {
 
     // The presses were the price: nothing more is owed.
     expect(await query("SELECT 1 FROM settlements")).toHaveLength(0);
-    expect(await reviewQueue()).toHaveLength(0);
   });
 
   it("tells the winner by text and everyone else in the bell — and no admin", async () => {
@@ -196,13 +196,17 @@ describe("when the clocks close a lot", () => {
     expect(sent.some((n) => n.user_id === admin.id)).toBe(false);
   });
 
-  it("is left out of the review queue before the ticker gets there", async () => {
+  it("shows the winner before the ticker gets there", async () => {
     await seedClosedLot();
 
-    // Stored as running still, and settled in memory as closed …
+    // Stored as running still …
     expect((await outcomeOf()).outcome).toBe("running");
-    // … but it has somebody to go to, so nobody need decide anything.
-    expect(await reviewQueue()).toHaveLength(0);
+    // … and read as sold to the last presser, with nothing to wait for.
+    expect((await getLot(LOT))!.status).toBe("sold");
+    expect(await getRoomState(LOT, null)).toMatchObject({
+      outcome: "sold",
+      leader: "Т-200",
+    });
   });
 
   it("decides an emergency close the same way", async () => {
@@ -229,7 +233,6 @@ describe("when the clocks close a lot", () => {
     await settleDueAuctions();
 
     expect((await outcomeOf()).outcome).toBe("unsold");
-    expect(await reviewQueue()).toHaveLength(0);
   });
 });
 
@@ -272,6 +275,25 @@ describe("choosing an instant winner", () => {
       instant: true,
       winnerPaddle: "Т-100",
       lastPresser: "Т-200",
+    });
+  });
+
+  it("is shown as the winner the instant the clock stops, before anything is written", async () => {
+    const { second } = await seedClosedLot({ bidClockMsFromNow: 60_000 });
+    const actor = await seedAdmin();
+    await designateWinner(LOT, second, "Урьдчилан сонгов", actor);
+
+    // While it runs, the room shows the last presser and nothing of the choice.
+    expect(await getRoomState(LOT, null)).toMatchObject({
+      outcome: "running",
+      leader: "Т-200",
+    });
+
+    await expireClock();
+    expect((await outcomeOf()).outcome).toBe("running");
+    expect(await getRoomState(LOT, null)).toMatchObject({
+      outcome: "sold",
+      leader: "Т-100",
     });
   });
 
@@ -356,130 +378,70 @@ describe("choosing an instant winner", () => {
   });
 });
 
-describe("a lot with nobody to hand it to", () => {
-  it("waits in review, and the admins are told", async () => {
+describe("nothing waits for a person", () => {
+  it("leaves a lot with nobody to hand it to unsold, and tells its pressers", async () => {
     const admin = await seedAdmin();
-    await seedStuckLot();
+    const { last, second } = await seedStuckLot();
 
-    // Listed before the ticker has written anything …
-    const [queued] = await reviewQueue();
-    expect(queued).toMatchObject({
-      lotId: LOT,
-      standingPts: 3,
-      standingPaddle: "Т-200",
-    });
-
-    // … and still there once it has.
     await settleDueAuctions();
-    expect((await outcomeOf()).outcome).toBe("review");
-    expect(await reviewQueue()).toHaveLength(1);
+    expect((await outcomeOf()).outcome).toBe("unsold");
 
-    const sent = await query<{ user_id: number; kind: string; href: string }>(
-      "SELECT user_id, kind, href FROM notifications",
+    // No admin is asked to decide anything.
+    const sent = await query<{ user_id: number; kind: string }>(
+      "SELECT user_id, kind FROM notifications ORDER BY user_id",
     );
-    expect(sent).toEqual([
-      { user_id: admin.id, kind: "lot.review", href: `/admin/lots/${LOT}` },
-    ]);
+    expect(sent).toEqual(
+      [
+        { user_id: last, kind: "lot.decided" },
+        { user_id: second, kind: "lot.decided" },
+      ].sort((a, b) => a.user_id - b.user_id),
+    );
+    expect(sent.some((n) => n.user_id === admin.id)).toBe(false);
   });
 
-  it("offers every presser, last presser first", async () => {
-    await seedStuckLot();
+  it("hands over a lot an older version left in review, to its last presser", async () => {
+    const { last, second } = await seedClosedLot();
+    await query(
+      "UPDATE auctions SET outcome = 'review', settled_at = now() - interval '1 day' WHERE lot_id = $1",
+      [LOT],
+    );
 
-    const [lot] = await reviewQueue();
-    expect(
-      lot!.candidates.map((c) => [c.paddle, c.bidCount, c.spentPts]),
-    ).toEqual([
-      ["Т-200", 1, 1],
-      ["Т-100", 2, 2],
-    ]);
-  });
+    // Read as sold already …
+    expect((await getLot(LOT))!.status).toBe("sold");
 
-  it("can be given to one of its pressers", async () => {
-    const { second } = await seedStuckLot();
-    const actor = await seedAdmin();
-
-    const result = await awardLot(LOT, second, "Гараар шийдэв", actor);
-    expect(result).toEqual({
-      ok: true,
-      presses: 2,
-      paddle: "Т-100",
-      name: expect.any(String),
+    // … and the ticker writes it and sends the messages.
+    await settleDueAuctions();
+    expect(await outcomeOf()).toMatchObject({
+      outcome: "sold",
+      leader_user_id: last,
+      awarded_by: null,
     });
+    const sent = await query<{ user_id: number; kind: string }>(
+      "SELECT user_id, kind FROM notifications ORDER BY user_id",
+    );
+    expect(sent).toEqual(
+      [
+        { user_id: last, kind: "lot.won" },
+        { user_id: second, kind: "lot.decided" },
+      ].sort((a, b) => a.user_id - b.user_id),
+    );
+  });
+
+  it("hands over a lot left in review to the instant winner chosen for it", async () => {
+    const { second } = await seedClosedLot();
+    const actor = await seedAdmin();
+    await query(
+      `UPDATE auctions SET outcome = 'review', designated_user_id = $2,
+                           designated_by = $3
+        WHERE lot_id = $1`,
+      [LOT, second, actor.id],
+    );
+
+    await settleDueAuctions();
     expect(await outcomeOf()).toMatchObject({
       outcome: "sold",
       leader_user_id: second,
       awarded_by: actor.id,
     });
-    expect(await reviewQueue()).toHaveLength(0);
-
-    // Passing over the last presser is on the record, with the reason.
-    const [audit] = await query<{ detail: Record<string, unknown> }>(
-      `SELECT detail FROM audit_log
-        WHERE action = 'admin.winner_declared' AND target_id = $1`,
-      [LOT],
-    );
-    expect(audit!.detail).toMatchObject({
-      note: "Гараар шийдэв",
-      overrodeStandingLeader: true,
-      standingLeader: "Т-200",
-    });
-  });
-
-  it("refuses a user who never pressed on it", async () => {
-    await seedStuckLot();
-    const actor = await seedAdmin();
-    const stranger = await seedUser(url, {
-      phone: "99110009",
-      paddle: "Т-900",
-    });
-
-    const result = await awardLot(LOT, stranger.id, "Гараар оруулав", actor);
-    expect(result).toEqual({ ok: false, reason: "not-a-bidder" });
-    expect((await outcomeOf()).outcome).toBe("review");
-  });
-
-  it("refuses a second decision", async () => {
-    const { last, second } = await seedStuckLot();
-    const actor = await seedAdmin();
-
-    expect((await awardLot(LOT, last, "Шийдэв", actor)).ok).toBe(true);
-    expect(await awardLot(LOT, second, "Санаа өөрчлөв", actor)).toEqual({
-      ok: false,
-      reason: "already-decided",
-    });
-    expect((await outcomeOf()).leader_user_id).toBe(last);
-  });
-
-  it("refuses a lot still taking presses, or not yet open", async () => {
-    const { last } = await seedStuckLot({ bidClockMsFromNow: 60_000 });
-    const actor = await seedAdmin();
-
-    expect(await awardLot(LOT, last, "Эрт зарлав", actor)).toEqual({
-      ok: false,
-      reason: "not-in-review",
-    });
-
-    await query(
-      "UPDATE auctions SET outcome = 'scheduled', opens_at = now() + interval '1 hour' WHERE lot_id = $1",
-      [LOT],
-    );
-    expect(await awardLot(LOT, last, "Эрт зарлав", actor)).toEqual({
-      ok: false,
-      reason: "not-in-review",
-    });
-  });
-
-  it("can be declared unsold instead", async () => {
-    await seedStuckLot();
-    const actor = await seedAdmin();
-
-    expect((await declareUnsold(LOT, "Бүх даралт хүчингүй", actor)).ok).toBe(
-      true,
-    );
-    expect(await outcomeOf()).toMatchObject({
-      outcome: "unsold",
-      awarded_by: actor.id,
-    });
-    expect(await reviewQueue()).toHaveLength(0);
   });
 });

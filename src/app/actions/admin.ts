@@ -11,11 +11,9 @@ import { hashPassword } from "@/lib/password";
 import { publish } from "@/lib/realtime";
 import {
   adjustBalance,
-  awardLot,
   cancelAuction,
   closeAuction,
   createLot,
-  declareUnsold,
   designateWinner,
   grantBonus,
   markContactHandled,
@@ -31,7 +29,6 @@ import { clientIpFrom, requireAdmin } from "@/lib/session";
 import {
   adjustSchema,
   adminCreateUserSchema,
-  awardSchema,
   bonusSchema,
   designateSchema,
   firstError,
@@ -170,7 +167,7 @@ export async function closeAuctionAction(
   }
 
   // Bidders are watching a live clock. They must be told at once — the room
-  // switches from bidding to "being checked" on this push.
+  // switches from pressing to the result on this push.
   await publish(parsed.data.lotId);
   refresh();
   return { status: "ok", message: t.admin.closedNow };
@@ -208,68 +205,6 @@ export async function cancelAuctionAction(
   };
 }
 
-/**
- * The reasons a decision can be refused, in the bidder-facing language the
- * dashboard shows. Shared by both decisions because both take the same route
- * into `review` and can fail the same four ways.
- */
-const DECISION_ERROR: Record<string, string> = {
-  "not-found": "Лот олдсонгүй.",
-  "not-in-review": "Энэ лот хараахан шалгах шатанд ороогүй байна.",
-  "not-a-bidder": "Сонгосон хэрэглэгч энэ лотод дараагүй байна.",
-  "already-decided": "Энэ лотын шийдвэр аль хэдийн гарсан байна.",
-};
-
-/**
- * Names the winner of a lot in review.
- *
- * `publish` matters as much as the write. Everyone who was in the room is
- * looking at a "being checked" screen with an open stream; this is what turns
- * it into the result without them reloading.
- */
-export async function awardWinnerAction(
-  _prev: AdminState,
-  formData: FormData,
-): Promise<AdminState> {
-  const who = await actor();
-  const parsed = awardSchema.safeParse({
-    lotId: formData.get("lotId"),
-    winnerUserId: Number(formData.get("winnerUserId")),
-    note: formData.get("note"),
-  });
-  if (!parsed.success) {
-    return { status: "error", message: firstError(parsed.error) };
-  }
-
-  const result = await awardLot(
-    parsed.data.lotId,
-    parsed.data.winnerUserId,
-    parsed.data.note,
-    who,
-  );
-  if (!result.ok) {
-    return {
-      status: "error",
-      message: DECISION_ERROR[result.reason] ?? "Шийдвэр бүртгэгдсэнгүй.",
-    };
-  }
-
-  log.info({
-    event: "admin.winner_declared",
-    lotId: parsed.data.lotId,
-    winnerUserId: parsed.data.winnerUserId,
-    presses: result.presses,
-    actorId: who.id,
-  });
-
-  await publish(parsed.data.lotId);
-  refresh();
-  return {
-    status: "ok",
-    message: t.admin.winnerDeclared(result.name),
-  };
-}
-
 const DESIGNATE_ERROR: Record<string, string> = {
   "not-found": "Лот олдсонгүй.",
   "not-running": "Лот хараахан эхлээгүй байна.",
@@ -280,7 +215,8 @@ const DESIGNATE_ERROR: Record<string, string> = {
 /**
  * Chooses a running lot's winner in advance, or takes the choice back. The
  * lot keeps running; nothing is published, because nothing a bidder sees has
- * changed until it closes.
+ * changed until it closes — unless the clocks had already run out, and the
+ * lock this took is what closed it.
  */
 export async function designateWinnerAction(
   _prev: AdminState,
@@ -300,6 +236,7 @@ export async function designateWinnerAction(
   const { lotId, winnerUserId, note } = parsed.data;
   const result = await designateWinner(lotId, winnerUserId, note ?? null, who);
   if (!result.ok) {
+    if (result.reason === "closed") await publish(lotId);
     refresh();
     return {
       status: "error",
@@ -315,37 +252,6 @@ export async function designateWinnerAction(
         ? t.admin.designationCleared
         : t.admin.designated(result.paddle),
   };
-}
-
-/** Ends a lot in review with no winner. */
-export async function declareUnsoldAction(
-  _prev: AdminState,
-  formData: FormData,
-): Promise<AdminState> {
-  const who = await actor();
-  const parsed = lotControlSchema.safeParse({
-    lotId: formData.get("lotId"),
-    reason: formData.get("reason"),
-  });
-  if (!parsed.success) {
-    return { status: "error", message: firstError(parsed.error) };
-  }
-
-  const result = await declareUnsold(
-    parsed.data.lotId,
-    parsed.data.reason,
-    who,
-  );
-  if (!result.ok) {
-    return {
-      status: "error",
-      message: DECISION_ERROR[result.reason] ?? "Шийдвэр бүртгэгдсэнгүй.",
-    };
-  }
-
-  await publish(parsed.data.lotId);
-  refresh();
-  return { status: "ok", message: t.admin.declaredUnsold };
 }
 
 /** Marks one contact message answered. */

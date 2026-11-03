@@ -3,10 +3,10 @@ import type { PoolClient } from "pg";
 import { transaction } from "../db";
 import { record } from "../audit";
 import { POINT_MNT, bidClockMs, roundEndOffsetMs } from "../auction";
-import { settle, type Outcome } from "../auction-engine";
+import { settle, type LiveOutcome, type Outcome } from "../auction-engine";
 import { persistSettlement } from "./bids";
 import { enqueue } from "./notifications";
-import { announceDecision, closeBidding, grantLot } from "./award";
+import { closeBidding } from "./award";
 import { MAX_BONUS_PTS, MAX_PAYMENT_MNT } from "../validation";
 import { groupNumber } from "../format";
 import { t } from "../copy";
@@ -339,7 +339,7 @@ export async function closeAuction(
       return { ok: false, reason: "not-running" };
 
     // A lot nobody pressed has nobody to give it to; it is simply unsold.
-    const outcome = auction.leader_paddle ? "review" : "unsold";
+    const outcome = auction.leader_paddle ? "sold" : "unsold";
 
     await client.query(
       `UPDATE auctions SET outcome = $2::auction_outcome,
@@ -351,7 +351,7 @@ export async function closeAuction(
     );
 
     // Handed over in this transaction, as the ticker would have.
-    const sold = outcome === "review" && (await closeBidding(client, lotId));
+    const sold = outcome === "sold" && (await closeBidding(client, lotId));
 
     await record(client, {
       actorUserId: actor.id,
@@ -360,7 +360,7 @@ export async function closeAuction(
       targetId: lotId,
       detail: {
         reason,
-        outcome: sold ? "sold" : outcome,
+        outcome: sold ? "sold" : "unsold",
         totalPresses: auction.current_pts,
         lastPresser: auction.leader_paddle,
         round: auction.round,
@@ -373,23 +373,21 @@ export async function closeAuction(
   });
 }
 
-/* ── Naming the winner ───────────────────────────────────────────────────── */
+/* ── The instant winner ──────────────────────────────────────────────────── */
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- * A LOT LEFT IN REVIEW
+ * CHOOSING WHO TAKES A LOT
  *
- * Nothing waits in `review` by design any more: the moment a lot closes it goes
- * to its instant winner or its last presser (`closeBidding`). These two are
- * the way out for a lot that could not be handed over — and for any lot left
- * there from when an admin named every winner by hand: it goes to somebody, or
- * it goes to nobody.
- *
- * ── What is checked, and why each check is here ──────────────────────────────
+ * The only decision an admin makes about a winner, and only while the lot is
+ * still taking presses. Once its clocks stop it goes, in that instant, to the
+ * bidder chosen here or else to the last presser (`closeBidding`); there is
+ * nothing left to decide afterwards, and nothing waits for a person.
  *
  * **The lot is settled inside this transaction before anything else.** The
- * stored row may still say `running` if the ticker has not reached it; an admin
- * who can see the lot in the queue must be able to act on it.
+ * stored row may still say `running` after its clocks have run out, if the
+ * ticker has not reached it; a choice made then would be a choice about a lot
+ * that has already closed.
  *
  * **The winner must have pressed on this lot.** The dropdown is built from the
  * presses, but a Server Function is an HTTP endpoint and the form is not its
@@ -397,18 +395,12 @@ export async function closeAuction(
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-export type AwardResult =
-  | { ok: true; presses: number; paddle: string; name: string }
-  | {
-      ok: false;
-      reason: "not-found" | "not-in-review" | "not-a-bidder" | "already-decided";
-    };
-
 interface DecisionRow {
   opens_at: Date;
   round: number;
   current_pts: number;
   leader_paddle: string | null;
+  designated_paddle: string | null;
   bid_clock_ends_at: Date;
   outcome: Outcome;
   code: string;
@@ -416,14 +408,17 @@ interface DecisionRow {
 
 /**
  * Reads a lot under the row lock and settles it, so the caller sees the state
- * the clocks imply rather than the one the ticker has got round to writing.
+ * the clocks imply rather than the one the ticker has got round to writing. A
+ * lot this closes is handed over here, as the ticker would have.
  */
 async function lockForDecision(
   client: PoolClient,
   lotId: string,
-): Promise<{ row: DecisionRow; outcome: Outcome } | null> {
+): Promise<{ row: DecisionRow; outcome: LiveOutcome } | null> {
   const res = await client.query<DecisionRow>(
     `SELECT a.opens_at, a.round, a.current_pts, a.leader_paddle,
+            (SELECT paddle FROM users WHERE id = a.designated_user_id)
+              AS designated_paddle,
             a.bid_clock_ends_at, a.outcome, l.code
        FROM auctions a JOIN lots l ON l.id = a.lot_id
       WHERE a.lot_id = $1
@@ -439,79 +434,18 @@ async function lockForDecision(
       round: row.round,
       currentPts: row.current_pts,
       leaderPaddle: row.leader_paddle,
+      designatedPaddle: row.designated_paddle,
       bidClockEndsAt: row.bid_clock_ends_at.getTime(),
       outcome: row.outcome,
     },
     Date.now(),
   );
-  if (live.changed) await persistSettlement(client, lotId, live);
+  if (live.changed) {
+    await persistSettlement(client, lotId, live);
+    if (live.outcome === "sold") await closeBidding(client, lotId);
+  }
 
   return { row, outcome: live.outcome };
-}
-
-/**
- * Awards a lot in review to one of its bidders, at that bidder's own top bid.
- *
- * The settlement is opened in the same transaction, so the sale and the
- * obligation it creates come into existence together — a hammer with no invoice
- * is a lot nobody is chasing. The handover itself is `grantLot`.
- */
-export async function awardLot(
-  lotId: string,
-  winnerUserId: number,
-  note: string,
-  actor: Actor,
-): Promise<AwardResult> {
-  return transaction(async (client) => {
-    const found = await lockForDecision(client, lotId);
-    if (!found) return { ok: false, reason: "not-found" };
-    const { row, outcome } = found;
-
-    if (outcome === "sold" || outcome === "unsold") {
-      return { ok: false, reason: "already-decided" };
-    }
-    if (outcome !== "review") return { ok: false, reason: "not-in-review" };
-
-    const winning = await grantLot(
-      client,
-      lotId,
-      row.code,
-      winnerUserId,
-      actor.id,
-    );
-    if (!winning) return { ok: false, reason: "not-a-bidder" };
-
-    /*
-     * The standing leader goes into the audit row whether or not they won.
-     * When a bidder asks why the top bid did not take the lot, the answer has
-     * to be a record made at the time — and `note` is the operator being made
-     * to write one.
-     */
-    await record(client, {
-      actorUserId: actor.id,
-      action: "admin.winner_declared",
-      targetType: "lot",
-      targetId: lotId,
-      detail: {
-        note,
-        winnerUserId,
-        winnerPaddle: winning.paddle,
-        winnerPresses: winning.presses,
-        standingLeader: row.leader_paddle,
-        standingPts: row.current_pts,
-        overrodeStandingLeader: row.leader_paddle !== winning.paddle,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
-    });
-
-    return {
-      ok: true,
-      presses: winning.presses,
-      paddle: winning.paddle,
-      name: winning.name,
-    };
-  });
 }
 
 export type DesignateResult =
@@ -523,15 +457,14 @@ export type DesignateResult =
 
 /**
  * Chooses — or with `winnerUserId` null, un-chooses — the winner of a lot that
- * is still taking bids, without stopping it.
+ * is still taking presses, without stopping it.
  *
  * Nothing changes for the bidders: the lot runs to its end as normal, and only
- * then does `closeBidding` hand it to this bidder at their own top bid at that
- * moment. `version` is left alone and nothing is published, because nothing a
- * bidder can see has changed.
+ * then is it announced as this bidder's (`closeBidding`). `version` is left
+ * alone and nothing is published, because nothing a bidder can see has changed.
  *
- * Only while running. Once the clocks have stopped the lot is in the review
- * queue, where `awardLot` decides it directly — "closed" tells the admin so.
+ * Only while running. Once the clocks have stopped the lot already has its
+ * winner — "closed" tells the admin so.
  */
 export async function designateWinner(
   lotId: string,
@@ -545,14 +478,6 @@ export async function designateWinner(
     const { row, outcome } = found;
 
     if (outcome !== "running") {
-      /*
-       * The clocks ran out after the ticker's last look, and the lock above
-       * has just closed the lot. Finish that close as the ticker would have —
-       * an earlier choice still stands, or the admins are told.
-       */
-      if (outcome === "review" && row.outcome === "running") {
-        await closeBidding(client, lotId);
-      }
       return {
         ok: false,
         reason: outcome === "scheduled" ? "not-running" : "closed",
@@ -561,7 +486,7 @@ export async function designateWinner(
 
     let paddle: string | null = null;
     if (winnerUserId !== null) {
-      // The same rule as awardLot: only somebody who bid can be given it.
+      // Only somebody who pressed can be given it.
       const bid = await client.query<{ paddle: string }>(
         "SELECT paddle FROM bids WHERE lot_id = $1 AND user_id = $2 LIMIT 1",
         [lotId, winnerUserId],
@@ -598,61 +523,6 @@ export async function designateWinner(
     });
 
     return { ok: true, paddle };
-  });
-}
-
-/**
- * Ends a lot left in review with no winner.
- *
- * Only for the rare lot `closeBidding` could not hand over. It is not a
- * cancellation: the presses happened, the record of them stands, and nothing
- * is refunded, because the lot ran. `cancelAuction` is for a lot that should
- * never have run at all.
- */
-export async function declareUnsold(
-  lotId: string,
-  reason: string,
-  actor: Actor,
-): Promise<AwardResult> {
-  return transaction(async (client) => {
-    const found = await lockForDecision(client, lotId);
-    if (!found) return { ok: false, reason: "not-found" };
-    const { row, outcome } = found;
-
-    if (outcome === "sold" || outcome === "unsold") {
-      return { ok: false, reason: "already-decided" };
-    }
-    if (outcome !== "review") return { ok: false, reason: "not-in-review" };
-
-    await client.query(
-      `UPDATE auctions
-          SET outcome    = 'unsold',
-              settled_at = COALESCE(settled_at, now()),
-              awarded_at = now(),
-              awarded_by = $2,
-              version    = version + 1,
-              updated_at = now()
-        WHERE lot_id = $1`,
-      [lotId, actor.id],
-    );
-
-    await announceDecision(client, lotId, row.code, null, "лот худалдагдсангүй.");
-
-    await record(client, {
-      actorUserId: actor.id,
-      action: "admin.declared_unsold",
-      targetType: "lot",
-      targetId: lotId,
-      detail: {
-        reason,
-        standingLeader: row.leader_paddle,
-        standingPts: row.current_pts,
-      },
-      ip: actor.ip,
-      userAgent: actor.userAgent,
-    });
-
-    return { ok: true, presses: 0, paddle: "—", name: "—" };
   });
 }
 

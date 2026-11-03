@@ -113,31 +113,22 @@ export function AuctionRoom({
   }, [state.roundEndsAt, refetch]);
 
   const frozen = state.outcome !== "running";
-  /*
-   * Pressing is over and the result has not arrived.
-   *
-   * It is a THIRD state, not a flavour of frozen: the clocks are stopped like a
-   * sold lot's, but there is no winner to name yet. Normally it lasts no longer
-   * than the push: the lot goes to its winner in the transaction that closes it.
-   */
-  const underReview = state.outcome === "review";
 
   /*
    * The last round's clock has hit zero here and the server has not said so yet.
    *
    * In rounds 1–5 a clock reaching zero moves the sale up a round; in round 6
-   * there is nowhere to move, so it ends the lot (auction-engine.ts). The gap
-   * before the push is usually well under a second, but for that second the
-   * room used to show 0.0 above a live bid button the server would refuse. It
-   * now goes straight to the wait it is about to be in.
+   * there is nowhere to move, so it ends the lot (auction-engine.ts), and the
+   * server names the winner in that same instant. The gap before the push is
+   * usually well under a second, but for that second the room used to show 0.0
+   * above a live bid button the server would refuse. It now shows that the
+   * result is on its way, and the result replaces it the moment it arrives.
    */
   const closing =
     state.outcome === "running" &&
     state.round >= TOTAL_ROUNDS &&
     (expiredBidClock === state.bidClockEndsAt ||
       expiredRound === state.roundEndsAt);
-  /* The result is shown the moment it arrives. */
-  const deciding = underReview || closing;
 
   /*
    * Focus mode is for BIDDING. Once there is nothing left to bid on, the room
@@ -164,7 +155,7 @@ export function AuctionRoom({
      rather than sitting at the foot of an empty one. The result does not: it
      sits at the foot at its own height, and the bid history above it gets the
      space instead (see the feed below). */
-  const panelFills = deciding;
+  const panelFills = closing;
 
   const bidClockTotalMs = spec.bidClockSec * 1000;
 
@@ -254,11 +245,11 @@ export function AuctionRoom({
                   {!frozen && !closing && <LiveDot />}
                   <span
                     className={
-                      deciding ? "text-flare" : frozen ? "" : "text-rust"
+                      closing ? "text-flare" : frozen ? "" : "text-rust"
                     }
                   >
-                    {deciding
-                      ? t.room.review
+                    {closing
+                      ? t.room.closingTag
                       : frozen
                         ? state.outcome === "sold"
                           ? t.room.sold
@@ -497,9 +488,9 @@ export function AuctionRoom({
                     {t.room.outbid}
                   </p>
                 )}
-                {deciding && isYourLead && (
+                {closing && isYourLead && (
                   <p className="text-flare mt-1 text-xs font-medium">
-                    {t.room.reviewYouStanding}
+                    {t.room.closingYouLast}
                   </p>
                 )}
               </div>
@@ -539,11 +530,8 @@ export function AuctionRoom({
               panelFills ? "flex min-h-0 flex-1 flex-col" : "shrink-0"
             }`}
           >
-            {deciding ? (
-              <DecisionPanel
-                phase={closing ? "closing" : "review"}
-                bids={state.bids}
-              />
+            {closing ? (
+              <DecisionPanel bids={state.bids} />
             ) : (
               <BidPanel
                 state={state}

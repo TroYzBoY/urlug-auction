@@ -24,17 +24,13 @@ function standings(bids: readonly Bid[]): Bid[] {
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- * THE WAIT FOR A WINNER
+ * THE MOMENT A LOT CLOSES
  *
- * Takes the bid panel's place from the moment bidding stops until the result
- * arrives over the stream. Two phases:
- *
- *   closing — the final clock reached zero on THIS screen and the server's
- *             answer has not landed yet. Usually under a second. The button is
- *             already gone because the server refuses a late press regardless.
- *   review  — the lot has closed and its result has not arrived. It goes to
- *             its winner in the transaction that closes it, so this lasts no
- *             longer than the push.
+ * Takes the bid panel's place from the moment the final clock reaches zero on
+ * THIS screen until the server's answer lands over the stream — usually under
+ * a second. The server names the winner in the same instant it closes the lot,
+ * so there is nothing else to wait for. The button is already gone because the
+ * server refuses a late press regardless.
  *
  * What it shows is a loading screen over the leading bids: a sweeping bar, a
  * band passing down the list, each row lighting in turn. That is decoration,
@@ -47,13 +43,7 @@ function standings(bids: readonly Bid[]): Bid[] {
  * leaving the text, which was always the content.
  * ─────────────────────────────────────────────────────────────────────────────
  */
-export function DecisionPanel({
-  phase,
-  bids,
-}: {
-  phase: "closing" | "review";
-  bids: readonly Bid[];
-}) {
+export function DecisionPanel({ bids }: { bids: readonly Bid[] }) {
   const leading = standings(bids);
 
   return (
@@ -64,12 +54,10 @@ export function DecisionPanel({
     >
       <div className="flex items-center gap-2.5">
         <Spinner className="size-4" />
-        <p className="eyebrow text-flare">
-          {phase === "closing" ? t.room.closing : t.room.deciding}
-        </p>
+        <p className="eyebrow text-flare">{t.room.closing}</p>
       </div>
       <p className="text-ink short:text-sm mt-2 text-base leading-snug font-medium">
-        {phase === "closing" ? t.room.closingBody : t.room.reviewBody}
+        {t.room.closingBody}
       </p>
 
       {leading.length > 0 && (
@@ -113,7 +101,7 @@ export function DecisionPanel({
       )}
 
       <p className="text-muted mt-3 text-xs leading-relaxed">
-        {t.room.reviewWait}
+        {t.room.closingWait}
       </p>
     </div>
   );

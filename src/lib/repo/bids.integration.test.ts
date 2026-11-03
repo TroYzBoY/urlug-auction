@@ -254,13 +254,14 @@ describe("the rules, re-enforced server-side", () => {
     /*
      * And it persists that, rather than leaving the catalogue advertising a
      * live lot that refuses every press. The seeded lead has no account
-     * behind it, so there is nobody to hand the lot to: it waits in review.
+     * behind it, so there is nobody to hand the lot to: it is unsold at once,
+     * with nothing left waiting for a person.
      */
     const [auction] = await query<{ outcome: string }>(
       "SELECT outcome FROM auctions WHERE lot_id = $1",
       [LOT],
     );
-    expect(auction!.outcome).toBe("review");
+    expect(auction!.outcome).toBe("unsold");
   });
 
   it("hands the lot to the last presser when a late press is what closes it", async () => {

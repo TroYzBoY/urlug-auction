@@ -346,29 +346,10 @@ export const lotControlSchema = z.object({
 });
 
 /*
- * Naming a winner.
- *
- * `note` is required and is not decoration: this is the one admin action that
- * can take a lot from the person who bid highest, and the audit row has to
- * carry the reason it was made at the moment it was made.
- */
-export const awardSchema = z.object({
-  lotId: z.string().trim().min(1).max(32),
-  winnerUserId: z
-    .number({ message: "Ялагчийг сонгоно уу." })
-    .int()
-    .positive("Ялагчийг сонгоно уу."),
-  note: z
-    .string()
-    .trim()
-    .min(4, "Тайлбар бичнэ үү — аудитын бүртгэлд үлдэнэ.")
-    .max(500),
-});
-
-/*
  * Choosing a running lot's winner in advance, or with no winner, taking that
- * back. The note is required for a choice — like an award, it can pass over
- * the highest bidder — and not for withdrawing one.
+ * back. The note is required for a choice — it can pass over the last presser,
+ * and the audit row has to carry the reason it was made at the moment it was
+ * made — and not for withdrawing one.
  */
 export const designateSchema = z
   .object({

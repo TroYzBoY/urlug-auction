@@ -6,12 +6,12 @@
  * optimistically, the room's first paint is server-rendered, and a spinner over
  * something that has already visibly happened is noise.
  *
- * The exception this exists for is the review state. What is pending there is
- * not a fetch but a PERSON deciding, and the wait is genuinely open-ended. A
- * bidder who watched a clock reach zero has to be able to tell "the sale is
- * over and you lost" apart from "the sale is over and nobody has decided yet" —
- * and the second is only legible as motion. A line of static text under a
- * stopped clock reads as a page that broke.
+ * The exception this exists for is the moment a lot closes: the final clock
+ * has reached zero on the bidder's screen and the result has not arrived yet.
+ * A bidder who watched a clock reach zero has to be able to tell "the sale is
+ * over and you lost" apart from "the result is on its way" — and the second is
+ * only legible as motion. A line of static text under a stopped clock reads as
+ * a page that broke.
  *
  * Decorative, and marked so: whatever it sits beside carries the message and is
  * what a screen reader announces. `motion-reduce:animate-none` leaves a plain
