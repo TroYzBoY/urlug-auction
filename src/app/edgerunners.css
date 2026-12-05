@@ -41,32 +41,10 @@
     isolation: isolate;
     overflow: clip;
   }
-  .catalogue-hero-grid {
-    display: grid;
-    align-items: center;
-    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-    gap: 3rem;
+  .catalogue-intro {
     padding-block: 2.75rem 3.75rem;
   }
-  .catalogue-label.eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.65rem;
-    color: var(--color-signal);
-    font-size: 0.625rem;
-    letter-spacing: 0.13em;
-    line-height: 1.5;
-  }
-  .catalogue-label::before {
-    content: "";
-    width: 0.4rem;
-    height: 0.4rem;
-    border-radius: 50%;
-    background: var(--color-signal);
-    box-shadow: 0 0 12px #47eaff50;
-  }
   .catalogue-heading {
-    margin-top: 1.75rem;
     font-size: clamp(2.75rem, 5.1vw, 4.8rem);
     font-weight: 650;
     letter-spacing: -0.055em;
@@ -80,208 +58,6 @@
   .catalogue-heading .hero-line-accent {
     color: var(--color-signal);
   }
-  .house-primary,
-  .house-secondary {
-    display: inline-flex;
-    min-height: 3rem;
-    align-items: center;
-    justify-content: center;
-    gap: 1.5rem;
-    padding: 0.7rem 1.2rem;
-    border-radius: 0.5rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    transition:
-      background-color 180ms,
-      border-color 180ms;
-  }
-  .house-primary {
-    color: var(--color-ground);
-    background: var(--color-signal);
-    box-shadow: 0 4px 30px #47eaff12;
-  }
-  .house-secondary {
-    color: var(--color-ink-soft);
-    border: 1px solid var(--color-line-strong);
-  }
-  .hero-footnote {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    margin-top: 2rem;
-    color: var(--color-muted);
-    font-size: 0.625rem;
-    letter-spacing: 0.03em;
-  }
-  .hero-footnote-mark {
-    display: grid;
-    place-items: center;
-    width: 1.6rem;
-    height: 1.6rem;
-    border: 1px solid var(--color-line-strong);
-    border-radius: 50%;
-    color: var(--color-electric);
-    font-weight: 700;
-  }
-
-  .catalogue-stage {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    place-items: center;
-    min-width: 0;
-    min-height: 30rem;
-    isolation: isolate;
-  }
-  .catalogue-stage::before {
-    content: "";
-    position: absolute;
-    z-index: -2;
-    inset: 0 -1.25rem;
-    pointer-events: none;
-    background: radial-gradient(
-      ellipse at 55% 45%,
-      #8338ff52,
-      #8338ff0a 55%,
-      transparent 72%
-    );
-  }
-  .stage-orbit {
-    position: absolute;
-    z-index: -1;
-    width: 106%;
-    height: 64%;
-    border: 1px solid #8338ff80;
-    border-radius: 50%;
-    transform: rotate(-35deg);
-    pointer-events: none;
-  }
-  .stage-orbit-inner {
-    width: 90%;
-    height: 78%;
-    border-color: #47eaff24;
-    transform: rotate(30deg);
-  }
-  .stage-coordinate,
-  .stage-caption {
-    position: absolute;
-    color: var(--color-faint);
-    font-family: ui-monospace, monospace;
-    font-size: 0.5625rem;
-    letter-spacing: 0.13em;
-  }
-  .stage-coordinate {
-    top: 0;
-    right: 0;
-  }
-  .stage-caption {
-    bottom: 0;
-    left: 0.5rem;
-  }
-  .featured-lot {
-    display: block;
-    position: relative;
-    min-width: 0;
-    width: min(100%, 23rem);
-    padding: 1rem;
-    border: 1px solid #ba95ff45;
-    border-radius: 1.1rem;
-    background: linear-gradient(145deg, #1f2040, #101526 70%);
-    box-shadow:
-      0 24px 70px #00000050,
-      0 0 40px #8338ff12;
-    transition: border-color 180ms;
-  }
-  .featured-lot-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding-bottom: 0.85rem;
-  }
-  .featured-lot-top > .eyebrow {
-    font-size: 0.5625rem;
-    letter-spacing: 0.08em;
-  }
-  .featured-lot-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--color-ink-soft);
-    font-size: 0.5625rem;
-  }
-  .featured-lot-image {
-    border-radius: 0.6rem;
-  }
-  .featured-lot-info {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 1.2rem 0.25rem 0;
-  }
-  .featured-lot-arrow {
-    display: grid;
-    place-items: center;
-    width: 2.3rem;
-    height: 2.3rem;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: var(--color-vivid);
-    color: var(--color-ink);
-  }
-  .featured-price {
-    margin-top: 1rem;
-    padding: 1rem 0.25rem 0.15rem;
-    border-top: 1px solid var(--color-line);
-  }
-  .stage-empty {
-    display: grid;
-    place-items: center;
-    width: min(100%, 15rem);
-    height: 17rem;
-    border: 1px solid #ba95ff55;
-    border-radius: 2rem;
-    background: linear-gradient(135deg, #8338ff70, #101526);
-    color: var(--color-signal);
-    font-size: 10rem;
-    font-weight: 700;
-  }
-
-  .catalogue-facts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: 1.5rem 0;
-    border-top: 1px solid var(--color-line);
-    border-bottom: 1px solid var(--color-line);
-  }
-  .catalogue-facts > div {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding-left: 2rem;
-    border-left: 1px solid var(--color-line);
-  }
-  .catalogue-facts > div:first-child {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .catalogue-facts dt {
-    font-size: 0.625rem;
-    color: var(--color-muted);
-  }
-  .catalogue-facts dd {
-    font-size: 1.5rem;
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-  .catalogue-facts dd > span {
-    margin-left: 0.5rem;
-    font-size: 0.6875rem;
-    font-weight: 400;
-    color: var(--color-muted);
-  }
-
   .catalogue-collection {
     padding-top: 3.5rem;
     scroll-margin-top: 7rem;
@@ -298,7 +74,7 @@
     gap: 0.7rem;
     width: 20rem;
     min-height: 3rem;
-    padding-left: 1rem;
+    padding-inline: 1rem;
     border: 1px solid var(--color-line-strong);
     border-radius: 0.65rem;
     background: var(--color-surface);
@@ -317,11 +93,6 @@
   }
   .catalogue-search input::placeholder {
     color: var(--color-faint);
-  }
-  .catalogue-search button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    color: var(--color-signal);
   }
   .catalogue-toolbar {
     display: flex;
@@ -452,13 +223,6 @@
       background: var(--color-electric);
       color: var(--color-ground);
     }
-    .house-primary:hover {
-      background: var(--color-flare);
-    }
-    .house-secondary:hover,
-    .featured-lot:hover {
-      border-color: var(--color-signal);
-    }
     .catalogue-filter:not([aria-current]):hover {
       color: var(--color-ink);
       background: var(--color-raise);
@@ -469,52 +233,16 @@
     }
   }
   @media (max-width: 1023px) {
-    .catalogue-hero-grid {
-      gap: 1.5rem;
-    }
     .catalogue-heading {
       font-size: clamp(2.5rem, 5.2vw, 4.2rem);
     }
-    .catalogue-stage {
-      min-height: 28rem;
-    }
-    .stage-orbit {
-      width: 100%;
-    }
-    .featured-lot {
-      padding: 0.85rem;
-    }
-    .house-primary,
-    .house-secondary {
-      gap: 0.65rem;
-      padding-inline: 0.85rem;
-    }
   }
   @media (max-width: 767px) {
-    .catalogue-hero-grid {
-      grid-template-columns: minmax(0, 1fr);
+    .catalogue-intro {
       padding-block: 1rem 2.5rem;
-      gap: 2rem;
     }
     .catalogue-heading {
       font-size: clamp(2.65rem, 8vw, 4rem);
-      margin-top: 1.25rem;
-    }
-    .catalogue-stage {
-      min-height: 28rem;
-      max-width: 25rem;
-      width: 100%;
-      margin-inline: auto;
-    }
-    .featured-lot {
-      width: 21rem;
-      max-width: 94%;
-    }
-    .stage-coordinate {
-      right: 0.75rem;
-    }
-    .hero-footnote {
-      margin-top: 1.5rem;
     }
     .collection-heading {
       align-items: stretch;
@@ -541,34 +269,11 @@
       padding-inline: 0.85rem;
       font-size: 0.6875rem;
     }
-    .catalogue-facts > div {
-      padding-left: 1rem;
-    }
-    .catalogue-facts dd {
-      font-size: 1.25rem;
-    }
-    .catalogue-facts dd > span {
-      margin-left: 0.3rem;
-      font-size: 0.5625rem;
-    }
     .auction-card-details {
       padding: 0.8rem;
     }
   }
   @media (max-width: 479px) {
-    .catalogue-stage {
-      min-height: 26rem;
-    }
-    .featured-lot {
-      width: 19rem;
-    }
-    .stage-coordinate,
-    .stage-caption {
-      font-size: 0.5rem;
-    }
-    .catalogue-facts dt {
-      font-size: 0.5625rem;
-    }
     .auth-panel {
       padding: 1.5rem;
     }
@@ -581,9 +286,8 @@
 /*
  * ── The front page's moving parts ─────────────────────────────────────────
  *
- * Hero headline, featured carousel, stage depth, live marquee, the card's
- * actions and clocks, quick view, recently sold, how it works and the house's
- * figures. Every animation here either ends at rest (so the reduced-motion
+ * Hero headline, the card's bid clock, the lot details sheet and how it
+ * works. Every animation here either ends at rest (so the reduced-motion
  * block in globals.css, which cuts each one to a single 0.01ms pass, leaves a
  * still picture) or is switched off explicitly below.
  */
@@ -599,186 +303,7 @@
       calc(120ms + var(--i, 0) * 32ms) both;
   }
 
-  /* ── The stage: orbits turning, and depth under the mouse. ── */
-  .stage-orbit {
-    animation: orbit-spin 80s linear infinite;
-  }
-  .stage-orbit-inner {
-    animation-duration: 110s;
-    animation-direction: reverse;
-  }
-
-  /* ── Featured carousel ──
-     Every grid here has one column pinned to the space available. Left as
-     `auto`, a column sizes itself to the card's own 19–23rem width, and the
-     card's `max-width: 94%` then resolves against that rather than the screen:
-     at 280px the card ran 35px off the right edge. */
-  .featured-carousel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    width: 100%;
-  }
-  .featured-track {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-  }
-  .featured-slide {
-    grid-area: 1 / 1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    opacity: 0;
-    transform: translateX(28px) scale(0.97);
-    transition:
-      opacity 0.7s var(--ease-out-soft),
-      transform 0.8s var(--ease-out-soft);
-    pointer-events: none;
-  }
-  .featured-slide[data-active] {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-  .featured-dots {
-    display: flex;
-    justify-content: center;
-    gap: 0.35rem;
-    margin-top: 1.1rem;
-  }
-  .featured-dots button {
-    position: relative;
-    width: 1.75rem;
-    height: 1.25rem;
-  }
-  .featured-dots button::before,
-  .featured-dots button::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 3px;
-    margin-top: -1.5px;
-    border-radius: 2px;
-    background: var(--color-line-strong);
-  }
-  /* The active dot fills over the six seconds it is on screen. */
-  .featured-dots button[aria-current]::after {
-    background: var(--color-signal);
-    transform-origin: left;
-    animation: dot-fill 6s linear both;
-  }
-  .featured-carousel[data-paused] .featured-dots button[aria-current]::after {
-    animation-play-state: paused;
-  }
-
-  /* ── Live marquee ── */
-  .live-marquee {
-    display: flex;
-    align-items: stretch;
-    margin-top: 1rem;
-    border-block: 1px solid var(--color-line);
-    background: color-mix(in oklab, var(--color-surface) 70%, transparent);
-  }
-  .marquee-label {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0 1.25rem;
-    border-right: 1px solid var(--color-line);
-    color: var(--color-rust);
-  }
-  .marquee-window {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      black 3rem,
-      black calc(100% - 3rem),
-      transparent
-    );
-  }
-  .marquee-track {
-    display: flex;
-    width: max-content;
-    animation: marquee-slide 40s linear infinite;
-  }
-  .live-marquee:hover .marquee-track,
-  .live-marquee:focus-within .marquee-track {
-    animation-play-state: paused;
-  }
-  .marquee-copy {
-    display: flex;
-  }
-  .marquee-item {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-    padding: 0.95rem 1.75rem;
-    border-right: 1px solid var(--color-line);
-    white-space: nowrap;
-    font-size: 0.8125rem;
-  }
-  .marquee-title {
-    max-width: 15rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--color-ink);
-    font-weight: 600;
-    transition: color 0.2s;
-  }
-  .marquee-item:hover .marquee-title {
-    color: var(--color-accent);
-  }
-  .marquee-price {
-    color: var(--color-signal);
-    font-weight: 600;
-  }
-  .marquee-meta {
-    color: var(--color-muted);
-    font-size: 0.6875rem;
-  }
-
-  /* ── Card: heart and quick view over the photograph, and the bid clock. ── */
-  .card-actions {
-    position: absolute;
-    top: 0.5rem;
-    left: 0.5rem;
-    z-index: 2;
-    display: flex;
-    gap: 0.35rem;
-  }
-  .card-action {
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border: 1px solid var(--color-line-strong);
-    border-radius: 999px;
-    background: rgb(8 11 22 / 0.72);
-    color: var(--color-ink-soft);
-    backdrop-filter: blur(6px);
-    transition:
-      color 0.2s,
-      border-color 0.2s;
-  }
-  .card-action:hover,
-  .card-action:focus-visible {
-    border-color: var(--color-signal);
-    color: var(--color-ink);
-  }
-  .card-action[data-on] {
-    border-color: rgb(255 133 158 / 0.55);
-    color: var(--color-rust);
-  }
-  .card-action[data-on] svg {
-    animation: heart-pop 0.45s var(--ease-out-soft);
-  }
+  /* ── Card: the bid clock along the foot of the photograph. ── */
   .card-clock {
     position: absolute;
     left: 0;
@@ -799,7 +324,7 @@
     background: var(--color-rust);
   }
 
-  /* ── Quick view ── */
+  /* ── Lot details sheet (LotDetails, in the room) ── */
   .quick-view {
     /* Preflight zeroes every margin, and auto margins are how a modal dialog
        centres itself in the top layer. */
@@ -824,59 +349,6 @@
   .quick-view[open]::backdrop {
     animation: qv-fade 0.35s ease-out;
   }
-  .quick-view-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  }
-  .quick-view-media {
-    padding: 1rem;
-  }
-  .quick-view-media .lot-plate {
-    border-radius: 0.7rem;
-  }
-  .quick-view-thumbs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-  }
-  .quick-view-thumbs button {
-    width: 3.5rem;
-    height: 3.5rem;
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: 0.45rem;
-    opacity: 0.55;
-    transition:
-      opacity 0.2s,
-      border-color 0.2s;
-  }
-  .quick-view-thumbs button[aria-current] {
-    border-color: var(--color-signal);
-    opacity: 1;
-  }
-  .quick-view-thumbs img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .quick-view-info {
-    padding: 1.75rem 1.75rem 1.75rem 0.75rem;
-  }
-  .quick-view-facts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin-top: 1.25rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-line);
-  }
-  .quick-view-facts dd {
-    margin-top: 0.4rem;
-    color: var(--color-signal);
-    font-size: 0.9375rem;
-    font-weight: 600;
-  }
   .quick-view-close {
     position: absolute;
     top: 0.6rem;
@@ -897,35 +369,6 @@
   /* The page behind a modal does not scroll. */
   html:has(.quick-view[open]) {
     overflow: hidden;
-  }
-
-  /* ── Recently sold ── */
-  .sold-strip {
-    margin-top: 6rem;
-  }
-  .sold-row {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(13rem, 15rem);
-    gap: 1rem;
-    margin-top: 1.75rem;
-    padding-bottom: 0.25rem;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-  }
-  .sold-row > li {
-    scroll-snap-align: start;
-  }
-  .sold-card {
-    display: block;
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    border-radius: 0.9rem;
-    background: var(--color-surface);
-    transition: border-color 0.2s;
-  }
-  .sold-card:hover {
-    border-color: #8338ff80;
   }
 
   /* ── How it works ── */
@@ -985,94 +428,18 @@
     animation: hammer-hit 2.4s linear infinite;
   }
 
-  /* ── The house's figures ── */
-  .house-stats {
-    margin-top: 3rem;
-    padding-block: 1.75rem;
-    border-block: 1px solid var(--color-line);
-  }
-  .house-stats dl {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: 1.1rem;
-  }
-  .house-stats dl > div {
-    padding-left: 1.5rem;
-    border-left: 1px solid var(--color-line);
-  }
-  .house-stats dl > div:first-child {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .house-stats dt {
-    color: var(--color-muted);
-    font-size: 0.75rem;
-  }
-  .house-stats dd {
-    margin-top: 0.5rem;
-    color: var(--color-ink);
-    font-size: clamp(2rem, 5vw, 3.25rem);
-    font-weight: 650;
-    letter-spacing: -0.04em;
-    line-height: 1;
-  }
-
   @media (max-width: 767px) {
-    .quick-view-body,
     .how-steps {
       grid-template-columns: minmax(0, 1fr);
     }
-    .quick-view-info {
-      padding: 0.5rem 1.25rem 1.5rem;
-    }
-    .house-stats dl > div {
-      padding-left: 0.85rem;
-    }
-    /* Two-up cards are ~170px wide; stacked, the buttons clear the status
-       badge in the other corner. */
-    .card-actions {
-      flex-direction: column;
-    }
-    .card-action {
-      width: 1.85rem;
-      height: 1.85rem;
-    }
   }
 
-  /* Depth under the mouse — only where there is a mouse, and motion is
-     welcome. Each layer moves by a different amount, which is the depth. */
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .catalogue-stage::before {
-      translate: calc(var(--sx, 0) * 18px) calc(var(--sy, 0) * 14px);
-      transition: translate 0.7s var(--ease-out-soft);
-    }
-    .stage-orbit-outer {
-      translate: calc(var(--sx, 0) * -26px) calc(var(--sy, 0) * -18px);
-      transition: translate 0.6s var(--ease-out-soft);
-    }
-    .stage-orbit-inner {
-      translate: calc(var(--sx, 0) * 14px) calc(var(--sy, 0) * 10px);
-      transition: translate 0.6s var(--ease-out-soft);
-    }
-  }
-
-  /* Under reduced motion the marquee does not move at all; it becomes a row
-     you scroll by hand, without the repeat. The headline letters are switched
-     off outright: the global block shortens durations but not delays, so they
-     would still pop in one by one over most of a second. */
+  /* Under reduced motion the headline letters are switched off outright: the
+     global block shortens durations but not delays, so they would still pop
+     in one by one over most of a second. */
   @media (prefers-reduced-motion: reduce) {
     .hero-ch {
       animation: none;
-    }
-    .marquee-track {
-      animation: none;
-    }
-    .marquee-window {
-      overflow-x: auto;
-      mask-image: none;
-    }
-    .marquee-copy[aria-hidden] {
-      display: none;
     }
   }
 }
@@ -1082,26 +449,6 @@
     opacity: 0;
     transform: translateY(0.35em);
     filter: blur(8px);
-  }
-}
-@keyframes orbit-spin {
-  to {
-    rotate: 360deg;
-  }
-}
-@keyframes dot-fill {
-  from {
-    transform: scaleX(0);
-  }
-}
-@keyframes marquee-slide {
-  to {
-    transform: translateX(-50%);
-  }
-}
-@keyframes heart-pop {
-  40% {
-    transform: scale(1.35);
   }
 }
 @keyframes qv-in {

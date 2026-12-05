@@ -2,7 +2,7 @@ import { livePrices, type LivePrice } from "@/lib/repo/home";
 import { reportError } from "@/lib/observability";
 
 /**
- * Where every live lot stands, for the catalogue's marquee and cards.
+ * Where every live lot stands and how many are in it, for the catalogue's cards.
  *
  * ⚠ Polled, not streamed, on purpose. The room's SSE stream costs one held
  * connection per viewer, and fly.toml's concurrency limit is sized for one per

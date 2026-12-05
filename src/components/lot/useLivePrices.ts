@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Live prices for the catalogue, shared by the marquee and every card.
+ * Live figures for the catalogue's cards: price, bid clock and head count.
  *
  * One poll of /api/live serves the whole page however many components read
  * it, and it runs only while at least one of them is mounted and the tab is
@@ -21,6 +21,8 @@ export interface LivePrice {
   round: number;
   /** Epoch ms. */
   bidClockEndsAt: number;
+  /** People who have pressed on the lot so far. */
+  participants: number;
 }
 
 const POLL_MS = 4000;

@@ -176,6 +176,14 @@ export async function deliverPending(batch = 50): Promise<number> {
   });
 }
 
+/**
+ * What the header bell shows: points arriving in the wallet — a top-up, or a
+ * bonus the house gave — and nothing else. Every other kind (outbid, opening,
+ * won, decided) is still written, and some still go out by SMS; they are only
+ * kept out of the bell.
+ */
+export const BELL_KINDS: readonly string[] = ["points.topup", "points.bonus"];
+
 export interface InboxRow {
   id: number;
   kind: string;
@@ -185,7 +193,12 @@ export interface InboxRow {
   createdAt: string;
 }
 
-export async function inbox(userId: number, limit = 30): Promise<InboxRow[]> {
+/** A user's latest notifications; only the given kinds, when given. */
+export async function inbox(
+  userId: number,
+  limit = 30,
+  kinds: readonly string[] | null = null,
+): Promise<InboxRow[]> {
   const rows = await query<{
     id: number;
     kind: string;
@@ -195,8 +208,11 @@ export async function inbox(userId: number, limit = 30): Promise<InboxRow[]> {
     created_at: Date;
   }>(
     `SELECT id, kind, body, href, read_at, created_at
-       FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT $2`,
-    [userId, limit],
+       FROM notifications
+      WHERE user_id = $1
+        AND ($3::text[] IS NULL OR kind = ANY($3::text[]))
+      ORDER BY id DESC LIMIT $2`,
+    [userId, limit, kinds],
   );
 
   return rows.map((r) => ({
@@ -216,10 +232,15 @@ export async function markAllRead(userId: number): Promise<void> {
   );
 }
 
-export async function unreadCount(userId: number): Promise<number> {
+export async function unreadCount(
+  userId: number,
+  kinds: readonly string[] | null = null,
+): Promise<number> {
   const rows = await query<{ count: number }>(
-    "SELECT count(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL",
-    [userId],
+    `SELECT count(*)::int AS count FROM notifications
+      WHERE user_id = $1 AND read_at IS NULL
+        AND ($2::text[] IS NULL OR kind = ANY($2::text[]))`,
+    [userId, kinds],
   );
   return rows[0]?.count ?? 0;
 }

@@ -1,4 +1,4 @@
-import { inbox, unreadCount } from "@/lib/repo/notifications";
+import { BELL_KINDS, inbox, unreadCount } from "@/lib/repo/notifications";
 import { currentUser } from "@/lib/session";
 import { Header } from "./Header";
 
@@ -26,6 +26,8 @@ export async function SiteHeader({ minimal = false }: { minimal?: boolean }) {
   const user = await currentUser();
 
   /*
+   * Only top-up notifications — see BELL_KINDS.
+   *
    * Two queries, and only for a signed-in visitor. Both are indexed on
    * (user_id) and the count is a bare aggregate, but they are still two round
    * trips added to every page — worth doing in parallel, and worth not doing at
@@ -33,8 +35,8 @@ export async function SiteHeader({ minimal = false }: { minimal?: boolean }) {
    */
   const notifications = user
     ? await Promise.all([
-        inbox(user.id, BELL_LIMIT),
-        unreadCount(user.id),
+        inbox(user.id, BELL_LIMIT, BELL_KINDS),
+        unreadCount(user.id, BELL_KINDS),
       ]).then(([items, unread]) => ({
         items: items.map((n) => ({
           id: n.id,

@@ -72,6 +72,12 @@ export function lotDate(iso: string): string {
   return `${p.month} сарын ${p.day} · ${p.hour}:${p.minute}`;
 }
 
+/** Lot start time alone, "11:00", in Ulaanbaatar time like lotDate. */
+export function lotTime(iso: string): string {
+  const p = houseParts(iso);
+  return `${p.hour}:${p.minute}`;
+}
+
 /** "14:32:05" wall clock from epoch ms, Ulaanbaatar time (hydration-safe). */
 export function wallClock(at: number): string {
   const p = houseParts(at);

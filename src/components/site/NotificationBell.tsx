@@ -103,7 +103,9 @@ export function NotificationBell({
   }, [open]);
 
   return (
-    <div ref={root} className="relative">
+    /* Positioned only on a desktop. Below `lg` the panel is placed against
+       the header's pill instead — see the panel's classes. */
+    <div ref={root} className="lg:relative">
       <button
         type="button"
         onClick={toggle}
@@ -135,11 +137,17 @@ export function NotificationBell({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.15 }}
           /*
-           * Anchored to the right so it cannot push the viewport wide on a
-           * phone, and capped in height so a long backlog scrolls inside the
+           * Phones and tablets: the burger menu's footprint — the header's full
+           * width, 0.5rem under it. Anchored to the bell instead, the panel's
+           * right edge sat at the bell, a burger's width short of the header's,
+           * and the panel hung off to the left of it.
+           *
+           * Desktop: a 20rem panel under the bell, right edges aligned.
+           *
+           * Capped in height either way, so a long backlog scrolls inside the
            * panel rather than running off the screen.
            */
-          className="border-line-strong/30 bg-surface/95 absolute top-10 right-0 z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border shadow-[0_12px_40px_rgb(0,0,0,0.35)] backdrop-blur-xl"
+          className="border-line-strong/30 bg-surface/95 absolute top-[calc(100%+0.5rem)] right-0 left-0 z-50 overflow-hidden rounded-lg border shadow-[0_12px_40px_rgb(0,0,0,0.35)] backdrop-blur-xl lg:top-10 lg:left-auto lg:w-80 lg:rounded-2xl"
         >
           <p className="eyebrow border-line/60 text-ink border-b px-4 py-3">
             {t.account.notifications}

@@ -28,7 +28,7 @@ void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 const FRAG = `
 precision highp float;
 uniform vec2  uRes;
-uniform float uTime, uP, uVel, uBurn, uClimax, uDoor, uMode;
+uniform float uTime, uP, uVel, uBurn, uDoor, uMode;
 uniform vec3  uHi, uLo;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
@@ -90,8 +90,7 @@ void main(){
   float dv = v - 0.66;
   float glow = uDoor * exp(-(cu * cu * 11.0 + dv * dv * 9.0));
 
-  float lum = L * wall * 1.15 + glow * 1.4
-            + (haze - 0.5) * 0.16 + uClimax * 0.30;
+  float lum = L * wall * 1.15 + glow * 1.4 + (haze - 0.5) * 0.16;
 
   /* Soft shoulder, not a hard clamp.
      The door's glow peaks well above 1, and clamp() collapses everything past
@@ -156,7 +155,6 @@ const C = {
   ink: [243, 245, 255],
   muted: [160, 172, 200],
   violet: [186, 149, 255],
-  purple: [131, 56, 255],
   cyan: [71, 234, 255],
 } as const;
 
@@ -240,7 +238,6 @@ function makeGL(canvas: HTMLCanvasElement, opaque: boolean): Renderer | null {
     "uP",
     "uVel",
     "uBurn",
-    "uClimax",
     "uDoor",
     "uMode",
     "uHi",
@@ -259,7 +256,6 @@ function draw(r: Renderer, mode: number, hi: RGB, lo: RGB, s: DescentState) {
   gl.uniform1f(u.uP, s.p);
   gl.uniform1f(u.uVel, s.vel);
   gl.uniform1f(u.uBurn, s.burn);
-  gl.uniform1f(u.uClimax, s.climax);
   gl.uniform1f(u.uDoor, s.door);
   gl.uniform1f(u.uMode, mode);
   gl.uniform3f(u.uHi, hi[0] / 255, hi[1] / 255, hi[2] / 255);
@@ -272,9 +268,9 @@ function draw(r: Renderer, mode: number, hi: RGB, lo: RGB, s: DescentState) {
  * DEPTH → COLOUR
  *
  * `hi` is the lit tone and `lo` the shadow, and the shader mixes between them
- * by luminance. `heat` pushes both toward purple at the hammer and cyan at the
- * hall's door — the two places the story calls for colour, both rising and
- * falling with the scroll so the ground never switches.
+ * by luminance. `heat` pushes both toward cyan at the hall's door — the one
+ * place the story calls for colour, rising with the scroll so the ground never
+ * switches. (The hammer's purple went with the hammer's scene.)
  *
  * Scene changes and scroll speed used to heat it too. That made the whole
  * background flare violet at every boundary and whenever the page moved fast,
@@ -285,9 +281,8 @@ function draw(r: Renderer, mode: number, hi: RGB, lo: RGB, s: DescentState) {
  * ─────────────────────────────────────────────────────────────────────────────
  */
 function depthColors(s: DescentState) {
-  const heat = clamp(s.climax + s.door * 0.55, 0, 1);
-  let hot = mix(C.violet, C.purple, s.climax);
-  hot = mix(hot, C.cyan, s.door * 0.8);
+  const heat = clamp(s.door * 0.55, 0, 1);
+  const hot = mix(C.violet, C.cyan, s.door * 0.8);
 
   return {
     hi: mix(C.shaftHi, hot, heat * 0.8),

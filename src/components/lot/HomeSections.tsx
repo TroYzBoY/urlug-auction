@@ -1,79 +1,5 @@
-import Link from "next/link";
 import { Reveal } from "@/components/site/Reveal";
-import { CountUp } from "@/components/site/CountUp";
 import { t } from "@/lib/copy";
-import { pts } from "@/lib/format";
-import type { HouseStats } from "@/lib/repo/home";
-import { coverOf, type Lot } from "@/lib/types";
-import { LotPlate } from "./LotPlate";
-
-/**
- * "Саяхны ялагчид" — the latest lots the hammer fell on: what they went for,
- * in which round, after how many bids. The round is the format's most telling
- * figure, so it is on every card.
- *
- * Who won is deliberately not shown. The site stopped putting paddles and
- * names in front of other bidders; a public front page is the last place to
- * start again.
- */
-export function SoldStrip({ lots }: { lots: Lot[] }) {
-  if (lots.length === 0) return null;
-  return (
-    <section className="sold-strip gutter" aria-labelledby="sold-title">
-      <Reveal className="collection-heading">
-        <div>
-          <p className="eyebrow text-electric">{t.lots.soldEyebrow}</p>
-          <h2
-            id="sold-title"
-            className="text-ink mt-3 text-2xl font-semibold tracking-tight md:text-3xl"
-          >
-            {t.lots.soldTitle}
-          </h2>
-        </div>
-        <Link
-          href="/lots?filter=results#catalogue"
-          className="text-accent text-sm underline underline-offset-4"
-        >
-          {t.lots.soldAll} →
-        </Link>
-      </Reveal>
-
-      <ol className="sold-row scroll-quiet">
-        {lots.map((lot) => (
-          <li key={lot.id}>
-            <Link href={`/auction/${lot.id}`} className="sold-card group">
-              <LotPlate
-                category={lot.category}
-                code={lot.code}
-                image={coverOf(lot)?.url}
-                alt={coverOf(lot)?.alt ?? lot.title}
-                ratio="aspect-[4/3]"
-                sizes="15rem"
-              />
-              <div className="p-3.5">
-                <p className="text-ink group-hover:text-accent truncate text-sm font-semibold transition-colors">
-                  {lot.title}
-                </p>
-                <p
-                  className="text-signal mt-2 text-base font-semibold"
-                  data-numerals
-                >
-                  {pts(lot.hammerPts ?? 0)}
-                  <span className="text-muted ml-1 text-xs font-normal">
-                    {t.room.timesUnit}
-                  </span>
-                </p>
-                <p className="text-muted mt-1 text-xs" data-numerals>
-                  {t.lots.soldMeta(lot.hammerRound ?? 6, lot.bidCount ?? 0)}
-                </p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
 
 /* The three steps' pictures. Each is a small loop in CSS (`.how-icon` in
    edgerunners.css) that ends at rest, so reduced motion leaves the picture
@@ -121,16 +47,10 @@ function StepIcon({ step }: { step: number }) {
 }
 
 /**
- * How a sale works, in three steps, over the house's figures counting up.
- * For somebody who has never seen this format, this is the whole of it.
+ * How a sale works, in three steps. For somebody who has never seen this
+ * format, this is the whole of it.
  */
-export function HowItWorks({ stats }: { stats: HouseStats }) {
-  const figures = [
-    { label: t.lots.statLots, value: stats.lots },
-    { label: t.lots.statBidsToday, value: stats.bidsToday },
-    { label: t.lots.statBidders, value: stats.bidders },
-  ];
-
+export function HowItWorks() {
   return (
     <section className="how-it-works gutter" aria-labelledby="how-title">
       <Reveal>
@@ -161,20 +81,6 @@ export function HowItWorks({ stats }: { stats: HouseStats }) {
           </Reveal>
         ))}
       </ol>
-
-      <Reveal className="house-stats">
-        <p className="eyebrow">{t.lots.statsEyebrow}</p>
-        <dl>
-          {figures.map((f) => (
-            <div key={f.label}>
-              <dt>{f.label}</dt>
-              <dd>
-                <CountUp value={f.value} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Reveal>
     </section>
   );
 }

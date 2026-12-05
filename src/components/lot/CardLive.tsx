@@ -2,18 +2,16 @@
 
 import { useSyncExternalStore } from "react";
 import { ROUNDS } from "@/lib/auction";
-import { t } from "@/lib/copy";
 import { RollingNumber } from "@/components/site/RollingNumber";
 import { useLivePrices } from "./useLivePrices";
 
 /**
- * The moving parts of a lot card: a countdown to an upcoming lot's start, and
- * a live lot's standing price and bid clock.
+ * The moving parts of a live lot's card: its head count and bid clock.
  *
- * All three render exactly what the server rendered during hydration (the
- * clock's server snapshot is null), then start moving — so a page that is
- * read before JavaScript arrives, or without it, shows the plain date and the
- * rendered price, and nothing flickers or mismatches on the way in.
+ * Both render exactly what the server rendered during hydration (the clock's
+ * server snapshot is null), then start moving — so a page that is read before
+ * JavaScript arrives, or without it, shows the rendered count, and nothing
+ * flickers or mismatches on the way in.
  */
 
 /* One shared ticker per interval, however many cards read it. */
@@ -56,60 +54,19 @@ function useNow(ms: number): number | null {
   return useSyncExternalStore(c.subscribe, c.now, () => null);
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-
 /**
- * "Эхлэхэд 02:14:33", or "Эхлэхэд 2 өдөр 03:14" more than a day out. Renders
- * its own <dt> and <dd>, because the label has to change with the value: a
- * date reads as "starts at", a countdown as "starts in".
+ * How many people have pressed on a live lot, rising as the poll brings them
+ * in. Starts from the count the page was rendered with, so it paints at once.
  */
-export function StartsIn({ at, fallback }: { at: string; fallback: string }) {
-  const now = useNow(1000);
-  const ddClass = "text-ink-soft mt-1 text-xs font-medium";
-
-  if (now === null) {
-    return (
-      <>
-        <dt className="eyebrow">{t.lot.startsAt}</dt>
-        <dd data-numerals className={ddClass}>
-          {fallback}
-        </dd>
-      </>
-    );
-  }
-
-  const left = Math.max(0, Math.floor((Date.parse(at) - now) / 1000));
-  const d = Math.floor(left / 86400);
-  const h = Math.floor((left % 86400) / 3600);
-  const m = Math.floor((left % 3600) / 60);
-  const s = left % 60;
-  const text =
-    left === 0
-      ? t.lots.startingNow
-      : d > 0
-        ? `${t.lots.days(d)} ${two(h)}:${two(m)}`
-        : `${two(h)}:${two(m)}:${two(s)}`;
-
-  return (
-    <>
-      <dt className="eyebrow">{t.lots.startsIn}</dt>
-      <dd data-numerals className={`${ddClass} text-signal`}>
-        {text}
-      </dd>
-    </>
-  );
-}
-
-/** A live lot's standing price, rolling as the poll brings new bids. */
-export function LivePrice({
+export function LiveParticipants({
   lotId,
-  initialPts,
+  initial,
 }: {
   lotId: string;
-  initialPts: number;
+  initial: number;
 }) {
   const live = useLivePrices().get(lotId);
-  return <RollingNumber value={live?.currentPts ?? initialPts} />;
+  return <RollingNumber value={live?.participants ?? initial} />;
 }
 
 /**

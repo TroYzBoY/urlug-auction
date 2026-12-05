@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { LotPlate } from "./LotPlate";
-import { BidClockBar, LivePrice, StartsIn } from "./CardLive";
-import { CardWatch } from "./CardWatch";
-import { QuickView } from "./QuickView";
+import { BidClockBar, LiveParticipants } from "./CardLive";
 import { t } from "@/lib/copy";
-import { byline, lotDate, pts } from "@/lib/format";
+import { byline, lotDate, lotTime } from "@/lib/format";
 import { coverOf, type Lot, type LotStatus } from "@/lib/types";
 
 export function LiveDot() {
@@ -27,15 +25,15 @@ const STATUS: Record<LotStatus, { label: string; tone: string }> = {
 
 export function LotCard({
   lot,
-  watching,
+  participants = 0,
 }: {
   lot: Lot;
-  /** Whether the viewer follows this lot; null when signed out. Leave it out
-      and the card has no heart. */
-  watching?: boolean | null;
+  /** A live lot's head count as the page was rendered; the poll takes over
+      from there. */
+  participants?: number;
 }) {
   const isLive = lot.status === "live";
-  const isSold = lot.status === "sold";
+  const isUpcoming = lot.status === "upcoming";
   const status = STATUS[lot.status];
 
   /*
@@ -79,111 +77,57 @@ export function LotCard({
         </div>
 
         <div className="auction-card-details">
-          <div className="flex items-center justify-between gap-2">
-            <p className="lot-code">{lot.code}</p>
-            <span
-              className="text-muted group-hover:text-accent text-base"
-              aria-hidden
-            >
-              ↗
-            </span>
-          </div>
+          <p className="lot-code">{lot.code}</p>
           <h3 className="text-ink group-hover:text-accent mt-3 min-h-10 font-sans text-sm leading-5 font-semibold tracking-[-0.02em] transition-colors duration-300 sm:text-base">
             {lot.title}
           </h3>
           {/* Kept when empty, so cards with and without one line up. */}
           <p className="text-muted mt-1 min-h-4 text-xs">{byline(lot)}</p>
 
-          {/* Stacked at two-up, where a ~170px card cannot hold the price
-              and the date on one line, then side by side once there is room. */}
+          {/*
+            What a press costs is not on the card — a bidder learns it inside
+            the lot. The card says when the lot starts (a finished one, the
+            date it ran as well), and a live one how many are in it.
+
+            Stacked at two-up, where a ~170px card cannot hold two figures on
+            one line, then side by side once there is room.
+          */}
           <dl className="border-line/30 mt-3.5 flex flex-col gap-2 border-t pt-2.5 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
-            {isSold ? (
-              <>
-                <div>
-                  <dt className="eyebrow">{t.lot.totalPresses}</dt>
-                  <dd
-                    data-numerals
-                    className="text-olive mt-1 text-xs font-semibold"
-                  >
-                    {pts(lot.hammerPts ?? 0)}
-                    <span className="text-muted ml-1 text-xs font-normal">
-                      {t.room.timesUnit}
-                    </span>
-                  </dd>
-                </div>
-                <div className="sm:text-right">
-                  <dt className="eyebrow">{t.lot.hammerRound}</dt>
-                  <dd
-                    data-numerals
-                    className="text-ink-soft mt-1 text-xs font-medium"
-                  >
-                    {lot.hammerRound} / 6
-                  </dd>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <dt className="eyebrow">{t.lot.pressCost}</dt>
-                  <dd
-                    data-numerals
-                    className="text-ink-soft mt-1 text-xs font-medium"
-                  >
-                    {pts(lot.pressCostPts)}
-                    <span className="text-muted ml-1 text-xs">
-                      {t.common.point}
-                    </span>
-                  </dd>
-                </div>
-                <div className="sm:text-right">
-                  {isLive ? (
-                    <>
-                      <dt className="eyebrow">{t.room.totalPresses}</dt>
-                      <dd
-                        data-numerals
-                        className="text-signal mt-1 text-xs font-semibold"
-                      >
-                        <LivePrice
-                          lotId={lot.id}
-                          initialPts={lot.currentPts ?? 0}
-                        />
-                        <span className="text-muted ml-1 text-xs font-normal">
-                          {t.room.timesUnit}
-                        </span>
-                      </dd>
-                    </>
-                  ) : lot.status === "upcoming" ? (
-                    <StartsIn
-                      at={lot.startsAt}
-                      fallback={lotDate(lot.startsAt)}
-                    />
-                  ) : (
-                    <>
-                      <dt className="eyebrow">{t.lot.startsAt}</dt>
-                      <dd
-                        data-numerals
-                        className="text-ink-soft mt-1 text-xs font-medium"
-                      >
-                        {lotDate(lot.startsAt)}
-                      </dd>
-                    </>
-                  )}
-                </div>
-              </>
+            {isLive && (
+              <div>
+                <dt className="eyebrow text-rust flex items-center gap-1.5">
+                  <LiveDot />
+                  {t.lots.cardLive}
+                </dt>
+                <dd
+                  data-numerals
+                  className="text-signal mt-1 text-xs font-semibold"
+                >
+                  <LiveParticipants lotId={lot.id} initial={participants} />
+                  <span className="text-muted ml-1 text-xs font-normal">
+                    {t.lots.participantsUnit}
+                  </span>
+                </dd>
+              </div>
             )}
+            <div className={isLive ? "sm:text-right" : undefined}>
+              <dt className="eyebrow">
+                {isUpcoming ? t.lot.startsAt : t.lots.startedAt}
+              </dt>
+              <dd
+                data-numerals
+                className="text-ink-soft mt-1 text-xs font-medium"
+              >
+                <time dateTime={lot.startsAt}>
+                  {isUpcoming || isLive
+                    ? lotTime(lot.startsAt)
+                    : lotDate(lot.startsAt)}
+                </time>
+              </dd>
+            </div>
           </dl>
         </div>
       </Link>
-
-      {/* Outside the link: a button inside an <a> is invalid, and a press on
-          either must not open the lot. Over the photograph's top-left corner;
-          the status badge has the other one. */}
-      <div className="card-actions">
-        {watching !== undefined && (
-          <CardWatch lotId={lot.id} watching={watching} />
-        )}
-        <QuickView lot={lot} />
-      </div>
     </article>
   );
 }

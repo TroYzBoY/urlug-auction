@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/site/Footer";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Reveal } from "@/components/site/Reveal";
-import { RoundLadder } from "@/components/site/RoundLadder";
 import { POINT_MNT, ROUNDS, TOTAL_MINUTES, TOTAL_ROUNDS } from "@/lib/auction";
 import { bidClockLabel, groupNumber } from "@/lib/format";
 import { t } from "@/lib/copy";
@@ -41,28 +40,12 @@ export default function RulesPage() {
           {t.common.point} = {groupNumber(POINT_MNT)}₮
         </p>
 
-        {/* ── The collapsing clock ──────────────────────────────────────── */}
+        {/* ── The numbers ───────────────────────────────────────────────── */}
         <Reveal
           as="section"
           className="mt-16 border-t border-line pt-10 md:mt-24"
           y={20}
         >
-          <div className="grid gap-10 md:grid-cols-[18rem_minmax(0,1fr)] md:gap-16">
-            <div>
-              <h2 className="text-xl font-medium tracking-[-0.02em] text-ink">
-                {t.rules.clocksTitle}
-              </h2>
-              <p className="mt-4 text-sm leading-relaxed text-muted">
-                Дарах хугацаа тойрог бүрд хумирна. Доорх зураглал нь тойрог тус
-                бүрийн дарах хугацааг харьцангуй хэмжээгээр харуулж байна.
-              </p>
-            </div>
-            <RoundLadder />
-          </div>
-        </Reveal>
-
-        {/* ── The numbers ───────────────────────────────────────────────── */}
-        <Reveal as="section" className="mt-16 border-t border-line pt-10" y={20}>
           <h2 className="text-xl font-medium tracking-[-0.02em] text-ink">
             Тойргийн хүснэгт
           </h2>
@@ -102,14 +85,10 @@ export default function RulesPage() {
         >
           <Rule title={t.rules.pointsTitle} body={t.rules.pointsBody} />
           <Rule title={t.rules.clocksBidTitle} body={t.rules.clocksBidBody} />
-          <Rule
-            title={t.rules.clocksRoundTitle}
-            body={t.rules.clocksRoundBody}
-          />
           {/*
-            When the sale actually ends is the question both clock rules leave
-            open now that neither of them ends it on its own, so it gets a rule
-            of its own rather than a clause buried in one of the other two.
+            When the sale actually ends is the question the clock rule leaves
+            open, since a bid clock running out does not end it on its own — so
+            it gets a rule of its own rather than a clause buried in another.
           */}
           <Rule title={t.rules.clocksEndTitle} body={t.rules.clocksEndBody} />
           <Rule title={t.rules.winnerTitle} body={t.rules.winnerBody} highlight />

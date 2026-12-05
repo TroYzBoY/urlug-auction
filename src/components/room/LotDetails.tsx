@@ -14,10 +14,10 @@ import type { Lot } from "@/lib/types";
  * sheet puts them back exactly where they were, with the clocks having run on
  * underneath; nothing here pauses or reconnects anything.
  *
- * A native <dialog> opened with showModal(), as QuickView is: focus is trapped,
- * Escape closes it and the room behind is inert — all from the browser rather
- * than reimplemented. Portalled to <body> so the room's scrolling column cannot
- * clip it, and styled with QuickView's classes so the two read as one control.
+ * A native <dialog> opened with showModal(): focus is trapped, Escape closes
+ * it and the room behind is inert — all from the browser rather than
+ * reimplemented. Portalled to <body> so the room's scrolling column cannot clip
+ * it, and styled with the `.quick-view` classes in edgerunners.css.
  */
 export function LotDetails({
   lot,

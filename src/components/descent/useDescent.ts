@@ -33,10 +33,6 @@ export type DescentState = {
   vel: number;
   /** 0…1 dissolve density at the nearest scene boundary. */
   burn: number;
-  /** 0…1 dusk → roast. Flips inside a dissolve, never in the open. */
-  night: number;
-  /** 0…1 the purple flood of the hammer. */
-  climax: number;
   /** 0…1 the cyan spill of the hall. */
   door: number;
   /** Per-scene progress, 0…1, indexed by registration order. */
@@ -60,7 +56,18 @@ export const seg = (t: number, a: number, b: number) =>
 export const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
 export const easeIn = (x: number) => x * x * x;
 
-const SCENES = 5;
+const SCENES = 2;
+
+/**
+ * How much faster the piece plays per pixel scrolled than it was tuned at.
+ *
+ * Applied to every scroll distance measured in viewports here (the dissolve's
+ * reach, where the door starts to light) and to both smoothing stages; the
+ * scenes' pin lengths in Descent.module.css were shortened by the same factor.
+ * Everything keeps its timing relative to everything else — it all just
+ * arrives 1.5× sooner.
+ */
+const SPEED = 1.5;
 
 /**
  * How hard the scenes are damped against the scroll position, as a time
@@ -88,8 +95,10 @@ const SCENES = 5;
  * ⚠ There is a ceiling. Past roughly 0.3 the lag between the scroll and the
  * scene becomes legible as unresponsiveness rather than weight, and on a phone
  * — where a flick is short and fast — that arrives sooner.
+ *
+ * Divided by SPEED: at 0.2 the scenes still felt like they were catching up.
  */
-const SCRUB_TAU = 0.2;
+const SCRUB_TAU = 0.2 / SPEED;
 
 /**
  * Past this much distance in one frame, snap instead of gliding. A restored
@@ -101,7 +110,7 @@ const JUMP_SNAP_PX = 1200;
 
 class DescentEngine {
   state: DescentState = {
-    y: 0, p: 0, vel: 0, burn: 0, night: 0, climax: 0, door: 0,
+    y: 0, p: 0, vel: 0, burn: 0, door: 0,
     scene: new Array(SCENES).fill(0), t: 0,
   };
 
@@ -205,9 +214,12 @@ class DescentEngine {
      * `touchMultiplier` below 1 because a phone flick otherwise throws the
      * page much further than a wheel notch does, and the two should feel like
      * the same piece.
+     *
+     * Multiplied by SPEED: lerp is the fraction of the remaining distance
+     * covered each frame, so this follows the wheel 1.5× as quickly.
      */
     this.lenis = new Lenis({
-      lerp: 0.06,
+      lerp: 0.06 * SPEED,
       smoothWheel: true,
       touchMultiplier: 0.9,
     });
@@ -291,7 +303,7 @@ class DescentEngine {
        the boundary itself, hiding the moment one stage unsticks and the next
        takes over. */
     let burn = 0;
-    const reach = this.vh * 0.8;
+    const reach = (this.vh * 0.8) / SPEED;
     for (let i = 1; i < SCENES; i++) {
       const g = this.geom[i];
       if (!g) continue;
@@ -301,18 +313,13 @@ class DescentEngine {
     const bo = clamp(burn * 1.08, 0, 1);
     s.burn = bo * bo * (3 - 2 * bo);
 
-    /* The light dies inside the s4 dissolve, where nobody can watch it
-       happen. In the open, the crossover would spend a second at the exact
-       mid-contrast where neither the umber nor the cream ink is readable. */
-    const b4 = this.geom[3]?.top ?? this.docScroll * 0.62;
-    const b5 = this.geom[4]?.top ?? this.docScroll * 0.8;
-    s.night = smoothstep(b4 - this.vh * 0.42, b4 + this.vh * 0.3, y);
-    s.climax =
-      b5 > b4
-        ? smoothstep(b4, b4 + (b5 - b4) * 0.45, y) *
-          (1 - smoothstep(b5 - this.vh * 0.5, b5, y))
-        : 0;
-    s.door = smoothstep(b5 - this.vh * 0.2, b5 + this.vh * 0.9, y);
+    /* The hall's door lights as its scene arrives. */
+    const hall = this.geom[1]?.top ?? this.docScroll * 0.5;
+    s.door = smoothstep(
+      hall - (this.vh * 0.2) / SPEED,
+      hall + (this.vh * 0.9) / SPEED,
+      y,
+    );
 
     this.emit();
   }

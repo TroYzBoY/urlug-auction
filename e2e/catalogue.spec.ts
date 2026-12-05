@@ -64,8 +64,10 @@ async function makeCatalogueLots(lots: CatalogueLot[]): Promise<void> {
 }
 
 async function searchFor(page: Page, query: string): Promise<void> {
-  await page.getByRole("searchbox", { name: "Лот хайх" }).fill(query);
-  await page.getByRole("button", { name: "Лот хайх", exact: true }).click();
+  const box = page.getByRole("searchbox", { name: "Лот хайх" });
+  await box.fill(query);
+  // The field has no button; Enter submits it.
+  await box.press("Enter");
   await expect(page).toHaveURL((url) => url.searchParams.get("q") === query);
 }
 
@@ -92,10 +94,10 @@ for (const { field, query } of [
       },
       { id: "OTHER", title: "A different sculpture" },
     ]);
-    await page.goto("/lots");
+    // Both lots are live; the catalogue opens on "Удахгүй" without a filter.
+    await page.goto("/lots?filter=live");
     await searchFor(page, query);
 
-    // The hero can show an unrelated featured lot; assert the filtered grid.
     const catalogue = page.locator("#catalogue");
     await expect(catalogue.getByRole("article")).toHaveCount(1);
     await expect(catalogue.getByRole("heading", { level: 3 })).toHaveText(
@@ -119,7 +121,13 @@ test("status filters retain the search query and show only matching lots", async
 
   const catalogue = page.locator("#catalogue");
   const filters = catalogue.getByRole("navigation", { name: "Каталог" });
-  await expect(catalogue.getByRole("article")).toHaveCount(3);
+  // No "all" filter: the catalogue opens on the upcoming lots.
+  await expect(
+    filters.getByRole("link", { name: /^Удахгүй/ }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(catalogue.getByRole("heading", { level: 3 })).toHaveText(
+    "Bronze figure",
+  );
   for (const { filter, label, title } of [
     { filter: "live", label: /^Шууд/, title: "Bronze vessel" },
     { filter: "upcoming", label: /^Удахгүй/, title: "Bronze figure" },
@@ -154,7 +162,7 @@ test("pagination retains the query while a new search or filter resets the page"
     })),
     { id: "OTHER", title: "Silver ring" },
   ]);
-  await page.goto("/lots?filter=all");
+  await page.goto("/lots?filter=live");
   await searchFor(page, "Archive");
 
   const catalogue = page.locator("#catalogue");
@@ -164,7 +172,7 @@ test("pagination retains the query while a new search or filter resets the page"
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("q") === "Archive" &&
-      url.searchParams.get("filter") === "all" &&
+      url.searchParams.get("filter") === "live" &&
       url.searchParams.get("page") === "2",
   );
   await expect(catalogue.getByRole("heading", { level: 3 })).toHaveText([
@@ -248,9 +256,7 @@ test("an empty search fits a narrow screen and clearing it keeps the status filt
   await expect(catalogue.getByRole("article")).toHaveCount(1);
 });
 
-test("the featured lot and all status filters fit at 280px and 320px", async ({
-  page,
-}) => {
+test("all status filters fit at 280px and 320px", async ({ page }) => {
   await makeCatalogueLots([
     { id: "LIVE", title: "Bronze vessel" },
     { id: "SOON", title: "Silver figure", status: "upcoming" },
@@ -259,16 +265,12 @@ test("the featured lot and all status filters fit at 280px and 320px", async ({
   for (const width of [280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/lots");
-    // The carousel stacks every slide in one cell; the one on screen is the
-    // active one, and the rest wait off to the side at zero opacity.
-    const featured = ".featured-slide[data-active] .featured-lot";
-    await expect(page.locator(featured)).toBeVisible();
-    await expect(page.locator(".catalogue-filter")).toHaveCount(4);
+    await expect(page.locator(".catalogue-filter")).toHaveCount(3);
 
     // A clipped parent can hide overflow without widening the document.
-    // Check the visible controls and featured card themselves as well.
+    // Check the visible controls themselves as well.
     const bounds = await page
-      .locator(`${featured}, .catalogue-filter`)
+      .locator(".catalogue-filter")
       .evaluateAll((elements) =>
         elements.map((element) => {
           const rect = element.getBoundingClientRect();
@@ -298,4 +300,27 @@ test("the featured lot and all status filters fit at 280px and 320px", async ({
       `Status filters must not scroll sideways at ${width}px`,
     ).toBeLessThanOrEqual(1);
   }
+});
+
+test("a card shows when the lot starts and a live lot's head count, never the press cost", async ({
+  page,
+}) => {
+  await makeCatalogueLots([
+    { id: "LIVE", title: "Bronze vessel" },
+    { id: "SOON", title: "Silver figure", status: "upcoming" },
+  ]);
+
+  await page.goto("/lots?filter=live");
+  const live = page.locator("#catalogue").getByRole("article");
+  await expect(live).toHaveCount(1);
+  await expect(live.getByText("Шууд", { exact: true })).toBeVisible();
+  await expect(live.getByText("оролцогч", { exact: true })).toBeVisible();
+  await expect(live.getByText("Эхэлсэн", { exact: true })).toBeVisible();
+  await expect(live.getByText("Нэг дарах")).toHaveCount(0);
+
+  await page.goto("/lots");
+  const soon = page.locator("#catalogue").getByRole("article");
+  await expect(soon).toHaveCount(1);
+  await expect(soon.getByText("Эхлэх", { exact: true })).toBeVisible();
+  await expect(soon.getByText("Нэг дарах")).toHaveCount(0);
 });

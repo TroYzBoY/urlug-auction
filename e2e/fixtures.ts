@@ -178,10 +178,14 @@ export async function signIn(page: Page, bidder: TestBidder): Promise<void> {
  * Written straight in rather than produced by outbidding somebody: the bell is
  * being tested, not the thing that rings it, and `enqueue` has its own coverage
  * at the repository level.
+ *
+ * A top-up by default, since that is the only kind the bell shows (BELL_KINDS
+ * in src/lib/repo/notifications.ts).
  */
 export async function makeNotifications(
   phone: string,
   bodies: string[],
+  kind = "points.topup",
 ): Promise<void> {
   await withClient(async (c) => {
     const user = await c.query<{ id: number }>(
@@ -195,8 +199,8 @@ export async function makeNotifications(
       await c.query(
         `INSERT INTO notifications (user_id, channel, kind, body, href,
                                     status, dedupe_key)
-         VALUES ($1, 'inapp', 'test', $2, '/lots', 'sent', $3)`,
-        [id, body, `test-${phone}-${i}`],
+         VALUES ($1, 'inapp', $2, $3, '/wallet', 'sent', $4)`,
+        [id, kind, body, `test-${phone}-${kind}-${i}`],
       );
     }
   });

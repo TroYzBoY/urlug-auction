@@ -74,6 +74,42 @@ test("the panel says so when there is nothing in it", async ({ page }) => {
   await expect(page.getByText(/Мэдэгдэл алга/)).toBeVisible();
 });
 
+test("the bell shows top-ups and nothing else", async ({ page }) => {
+  const bidder = await makeBidder("99110024", "Т-224");
+  await makeNotifications(bidder.phone, ["Таныг давсан"], "bid.outbid");
+  await makeNotifications(bidder.phone, ["Лот нээгдлээ"], "lot.opening");
+  await makeNotifications(bidder.phone, ["50 оноо нэмэгдлээ"]);
+  await signIn(page, bidder);
+
+  const bell = page.getByRole("button", { name: /Мэдэгдэл/ });
+  await expect(bell).toContainText("1");
+  await bell.click();
+  await expect(page.getByText("50 оноо нэмэгдлээ")).toBeVisible();
+  await expect(page.getByText("Таныг давсан")).toHaveCount(0);
+  await expect(page.getByText("Лот нээгдлээ")).toHaveCount(0);
+});
+
+test("on a phone the bell's panel spans the header, as the menu does", async ({
+  page,
+}) => {
+  const bidder = await makeBidder("99110025", "Т-225");
+  await makeNotifications(bidder.phone, ["50 оноо нэмэгдлээ"]);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page, bidder);
+
+  const bell = page.getByRole("button", { name: /Мэдэгдэл/ });
+  await bell.click();
+  const panel = page.locator(`[id="${await bell.getAttribute("aria-controls")}"]`);
+  await expect(panel).toBeVisible();
+
+  const pill = await page.locator("header > .house-header").first().boundingBox();
+  const box = await panel.boundingBox();
+  expect(pill && box).toBeTruthy();
+  expect(Math.abs(box!.x - pill!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box!.width - pill!.width)).toBeLessThanOrEqual(1);
+  expect(box!.y).toBeGreaterThan(pill!.y + pill!.height);
+});
+
 test("a bidder changes their display name", async ({ page }) => {
   const bidder = await makeBidder("99110023", "Т-223");
   await signIn(page, bidder);

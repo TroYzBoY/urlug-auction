@@ -146,7 +146,9 @@ export function Header({
         initial={false}
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 300, damping: 25 }}
-        className="house-header flex h-16 items-center justify-between rounded-xl border px-4 backdrop-blur-xl sm:px-6"
+        /* `relative`: below `lg` the bell's panel is placed against this pill,
+           so it spans the header's width as the burger menu does. */
+        className="house-header relative flex h-16 items-center justify-between rounded-xl border px-4 backdrop-blur-xl sm:px-6"
       >
         <Link
           href="/lots"

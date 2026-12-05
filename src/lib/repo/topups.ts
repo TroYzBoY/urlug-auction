@@ -3,6 +3,9 @@ import { randomBytes } from "node:crypto";
 import { query, queryOne, transaction } from "../db";
 import { record } from "../audit";
 import { POINT_MNT } from "../auction";
+import { t } from "../copy";
+import { groupNumber } from "../format";
+import { enqueue } from "./notifications";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -149,10 +152,12 @@ export async function settleTopup(
       id: number;
       user_id: number;
       points: number;
+      amount_mnt: number;
       status: TopupRow["status"];
       expired: boolean;
     }>(
-      `SELECT id, user_id, points, status, (expires_at <= now()) AS expired
+      `SELECT id, user_id, points, amount_mnt, status,
+              (expires_at <= now()) AS expired
          FROM topups WHERE reference = $1 FOR UPDATE`,
       [reference],
     );
@@ -202,6 +207,20 @@ export async function settleTopup(
       targetType: "topup",
       targetId: reference,
       detail: { points: topup.points, providerRef },
+    });
+
+    /*
+     * The bell's message, in the same words and under the same key as a cash
+     * payment an admin records (admin-write.ts), so one reference can never
+     * be announced twice.
+     */
+    await enqueue(client, {
+      userId: topup.user_id,
+      channel: "inapp",
+      kind: "points.topup",
+      body: `${t.brand.name}: ${groupNumber(topup.amount_mnt)}₮ төлбөр хүлээн авч, ${topup.points} оноо нэмэгдлээ.`,
+      href: "/wallet",
+      dedupeKey: `topup:${reference}`,
     });
 
     return { ok: true, credited: true, points: topup.points };

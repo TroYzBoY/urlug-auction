@@ -1,7 +1,5 @@
 import Link from "next/link";
 import { t } from "@/lib/copy";
-import { POINT_MNT, TOTAL_MINUTES, TOTAL_ROUNDS } from "@/lib/auction";
-import { groupNumber } from "@/lib/format";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +42,7 @@ const GROUPS = [
     links: [
       { href: "/lots", label: t.nav.lots },
       { href: "/overview", label: t.nav.overview },
-      { href: "/lots#results", label: t.home.results },
+      { href: "/lots?filter=results#catalogue", label: t.home.results },
     ],
   },
   {
@@ -67,9 +65,6 @@ const GROUPS = [
 ] as const;
 
 export function Footer() {
-  const hours = Math.floor(TOTAL_MINUTES / 60);
-  const minutes = TOTAL_MINUTES % 60;
-
   return (
     /*
      * `relative z-10` and an explicit ground, both for the landing.
@@ -88,45 +83,12 @@ export function Footer() {
           <p className="house-wordmark text-ink text-base font-bold tracking-[0.22em]">
             {t.brand.name}
           </p>
-          <p className="text-muted mt-3 text-sm leading-relaxed">
-            {t.brand.tagline}
-          </p>
-
-          {/*
-            The format in three figures, from `auction.ts` rather than typed
-            out — the footer should not be the one place that still claims six
-            rounds after somebody changes it to seven.
-          */}
-          <dl
-            data-numerals
-            className="text-faint mt-6 flex flex-wrap gap-x-6 gap-y-3 text-xs"
-          >
-            <div>
-              <dt className="sr-only">{t.home.statRounds}</dt>
-              <dd>
-                {TOTAL_ROUNDS} {t.common.roundWord}
-              </dd>
-            </div>
-            <div>
-              <dt className="sr-only">{t.home.statDuration}</dt>
-              <dd>
-                {hours} цаг {minutes} мин
-              </dd>
-            </div>
-            <div>
-              <dt className="sr-only">{t.home.statPoint}</dt>
-              <dd>
-                1 {t.common.point} = {groupNumber(POINT_MNT)}₮
-              </dd>
-            </div>
-          </dl>
         </div>
 
         {/*
           Two columns on a phone, three beside the brand above md. Three across
           a phone leaves labels breaking mid-word; one column turns a footer
-          into a page. The brand block spans both on mobile so the figures
-          under it have room to sit on one line.
+          into a page. The brand block spans both on mobile.
         */}
         {GROUPS.map((group) => (
           <nav key={group.heading} aria-label={group.heading}>

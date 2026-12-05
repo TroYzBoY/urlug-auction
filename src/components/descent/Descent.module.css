@@ -200,21 +200,15 @@
   opacity: calc(1 - var(--handoff, 0));
 }
 
-/* Pin durations. One number per scene, and the only place timing lives. */
+/* Pin durations. One number per scene, and the only place timing lives.
+   Each is the first viewport plus the pin; the pins were 130svh and 170svh,
+   and are divided by 1.5 so the piece plays 1.5× faster per pixel scrolled
+   (SPEED in useDescent.ts, which scales the rest of the timing to match). */
 .s1 {
-  height: 230svh;
-}
-.s2 {
-  height: 310svh;
-}
-.s3 {
-  height: 420svh;
-}
-.s4 {
-  height: 290svh;
+  height: calc(100svh + 130svh / 1.5);
 }
 .s5 {
-  height: 270svh;
+  height: calc(100svh + 170svh / 1.5);
 }
 
 /* The floor's name — diegetic, never a counter. */
@@ -380,334 +374,10 @@
   }
 }
 
-/* ═══ 02 · ҮҮД ══════════════════════════════════════════════════════════════ */
-.s2Wrap {
-  position: relative;
-  width: 100%;
-  max-width: 1200px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(1.6rem, 4vh, 3rem);
-}
-.s2Title {
-  text-align: center;
-  opacity: var(--titleFade, 1);
-  transform: translate3d(0, calc((1 - var(--titleFade, 1)) * 26px), 0);
-}
-.s2Title h2 {
-  margin: 0.55rem 0 0;
-  font-weight: 800;
-  font-size: var(--t-head);
-  line-height: 1;
-  letter-spacing: -0.015em;
-}
-/* The zoom scales this box from the bid dial's centre, so the camera pushes
-   into the left clock rather than into the gap between them. */
-.dials {
-  position: relative;
-  width: 100%;
-  /* Dials are square and sized off this band's HEIGHT, so the height must
-     also be capped against viewport WIDTH — two squares wider than half the
-     container overlap in the middle. */
-  height: min(38vh, 360px, 32vw);
-  transform-origin: 22% 50%;
-  transform: scale(var(--zoom, 1));
-  will-change: transform;
-}
-.dial {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  aspect-ratio: 1;
-  will-change: transform, opacity;
-}
-.dialBid {
-  left: 8%;
-  transform: translate3d(calc(var(--dialA, 0) * 1%), 0, 0);
-  opacity: var(--dialFade, 1);
-}
-.dialRound {
-  right: 8%;
-  transform: translate3d(calc(var(--dialB, 0) * 1%), 0, 0);
-  opacity: var(--roundFade, 1);
-}
-.dial svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.dial circle,
-.dial line {
-  fill: none;
-  stroke: var(--descent-ink, #f3f5ff);
-  vector-effect: non-scaling-stroke;
-}
-.rim {
-  opacity: 0.28;
-  stroke-width: 1;
-}
-.tick {
-  opacity: 0.35;
-}
-.sweep {
-  stroke: var(--color-accent, #47eaff);
-  stroke-width: 2;
-  opacity: 0.9;
-}
-.dialVal {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  font-size: clamp(1.6rem, 3.4vw, 3rem);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.coRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: clamp(1.5rem, 5vw, 4rem);
-  width: 100%;
-}
-.callout {
-  width: min(38%, 360px);
-}
-.laser {
-  height: 1px;
-  background: var(--color-accent, #47eaff);
-  opacity: 0.7;
-  transform-origin: left center;
-  transform: scaleX(var(--laser, 1));
-  will-change: transform;
-}
-.callout h3 {
-  margin: 0 0 0.5em;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--color-accent, #47eaff);
-}
-.callout p {
-  margin: 0;
-  font-weight: 300;
-  opacity: 0.78;
-}
-.calloutTxt {
-  padding-top: 0.9em;
-  opacity: var(--txtFade, 1);
-  transform: translate3d(0, calc((1 - var(--txtFade, 1)) * 16px), 0);
-}
-/* Only the round clock's callout leaves — the bid clock's stays, because the
-   camera is about to push into the bid clock and that text is its caption. */
-.coRound {
-  text-align: right;
-  opacity: var(--coFade, 1);
-}
-.coRound .laser {
-  transform-origin: right center;
-}
-
-/* ═══ 03 · ШАТ ══════════════════════════════════════════════════════════════ */
-.s3 .stage {
-  padding: 0;
-}
-.s3Wrap {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-.axis {
-  position: absolute;
-  left: var(--descent-margin);
-  right: var(--descent-margin);
-  top: 50%;
-  height: 1px;
-  background: var(--descent-line, rgba(71, 234, 255, 0.15));
-}
-.axis::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-accent, #47eaff);
-}
-/* height:auto with rows that refuse to shrink. With height:100% the six 34vh
-   rows get flex-shrunk to fit the viewport, the rail ends up a third of its
-   intended length, and every round lands off the axis. */
-.rail {
-  position: absolute;
-  top: 0;
-  height: auto;
-  width: 46%;
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-}
-/* Percentages here resolve against the rail's OWN height (6 × 34svh), which is
-   what makes the round-crosses-the-axis maths in Descent.tsx viewport
-   independent. */
-.railA {
-  left: var(--descent-margin);
-  transform: translate3d(0, calc(var(--railA, 0) * 1%), 0);
-}
-.railB {
-  right: var(--descent-margin);
-  align-items: flex-end;
-  text-align: right;
-  transform: translate3d(0, calc(var(--railB, 0) * 1%), 0);
-}
-.row {
-  flex: 0 0 34svh;
-  height: 34svh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  opacity: 0.16;
-  transition: opacity 0.55s var(--ease-out-soft);
-}
-.rowOn {
-  opacity: 1;
-}
-.railA .n {
-  font-weight: 800;
-  font-size: clamp(2.4rem, 7vw, 6rem);
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-.railA .lab,
-.railB .dur {
-  margin-top: 0.7em;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-}
-.railB .clock {
-  font-weight: 800;
-  line-height: 0.88;
-  letter-spacing: -0.035em;
-  color: var(--color-accent, #47eaff);
-}
-.s3Note {
-  position: absolute;
-  left: 50%;
-  bottom: var(--descent-margin);
-  transform: translateX(-50%);
-  text-align: center;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-}
-
-/* ═══ 04 · БОСГО ════════════════════════════════════════════════════════════ */
+/* ═══ 02 · ТАНХИМ ═══════════════════════════════════════════════════════════ */
 
 /*
- * The hammer's vivid purple.
- *
- * A full-bleed purple wash, scrubbed by `--flood` as the shear resolves into
- * "ЦОХИВ". It is the one place in the piece where colour flooding the screen is
- * the right answer: the hammer falling IS the moment, and everything else in
- * the descent is deliberately quiet so that this reads as an event rather than
- * as more decoration.
- *
- * `screen` blending rather than a plain paint, so it lifts the ground toward
- * violet instead of covering it — the geometry stays legible through it.
- */
-.flood {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: radial-gradient(
-    120% 100% at 50% 60%,
-    var(--vivid-purple, #8338ff) 0%,
-    transparent 72%
-  );
-  opacity: var(--flood, 0);
-  mix-blend-mode: screen;
-  will-change: opacity;
-}
-
-.s4Wrap {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  text-align: center;
-}
-.s4Stack {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-.s4Stack > * {
-  grid-area: 1 / 1;
-}
-.shear {
-  position: relative;
-  display: block;
-  opacity: var(--shearFade, 1);
-  transform: scale(var(--shearScale, 1));
-  will-change: transform, opacity;
-}
-.half {
-  display: block;
-  font-weight: 800;
-  font-size: var(--t-mono);
-  line-height: 0.84;
-  letter-spacing: -0.045em;
-  will-change: transform;
-}
-.halfTop {
-  clip-path: polygon(0 0, 100% 0, 100% 52%, 0 62%);
-  transform: translate3d(calc(var(--shear, 0) * -14%), 0, 0);
-}
-.halfBot {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(0 62%, 100% 52%, 100% 100%, 0 100%);
-  transform: translate3d(calc(var(--shear, 0) * 14%), 0, 0);
-}
-/* Knocked out of the flood rather than tinted with it — purple type on a
-   purple field is the one word here that must not be hard to read. */
-.hammer {
-  margin: 0;
-  font-weight: 800;
-  font-size: var(--t-mono);
-  line-height: 0.84;
-  letter-spacing: 0.02em;
-  color: var(--cream-ink, #f3f5ff);
-  text-shadow: 0 0 60px rgb(8 11 22 / 0.45);
-  opacity: var(--hammerFade, 0);
-  transform: scale(var(--hammerScale, 1));
-  will-change: transform, opacity;
-}
-.s4Sub {
-  margin: 1.4rem 0 0;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-  opacity: var(--subFade, 0);
-}
-
-/* ═══ 05 · ТАНХИМ ═══════════════════════════════════════════════════════════ */
-
-/*
- * The hall's cyan — the answer to scene 04's purple.
+ * The hall's cyan.
  *
  * This used to be a clipped RECTANGLE: a lit doorway 780×560 that widened as
  * you scrolled, masked at the edges so its bounding box did not show. The shape
@@ -716,10 +386,7 @@
  * rather than as a doorway, and no amount of feathering fixed the fact that it
  * was a box.
  *
- * It is now the same full-bleed wash as `.flood`, in cyan instead of purple:
- * purple for the hammer, cyan for the room you walk into. Two scenes, one
- * visual grammar, and the pairing is the point — the piece resolves from the
- * violence of the hammer into the light of the hall.
+ * It is now a full-bleed wash: the room filling with light.
  *
  * `--door` still scrubs it, so the light still arrives as you descend; it now
  * arrives as the room filling with light rather than as a rectangle growing.
@@ -748,10 +415,6 @@
    * A single opacity would have to pick one of those and lose the other; the
    * product gives light that rises with the descent and still fades out with
    * the scene rather than cutting.
-   *
-   * The 0.75 keeps the hall a shade under the hammer, whose flood peaks at
-   * 0.85. They are the same gesture and should not be the same volume — the
-   * hammer is an event, the hall is a place you arrive in.
    */
   opacity: calc(var(--door, 0) * var(--doorFade, 0) * 0.75);
   mix-blend-mode: screen;
@@ -828,37 +491,6 @@
   .slate {
     flex-wrap: wrap;
   }
-
-  /* Dials stay paired and shrink; the callouts stack, because two columns of
-     prose at this width is neither readable nor calm. */
-  .dials {
-    height: min(22vh, 180px, 34vw);
-  }
-  .dialBid {
-    left: 4%;
-  }
-  .dialRound {
-    right: 4%;
-  }
-  .coRow {
-    flex-direction: column;
-    gap: 1.3rem;
-  }
-  .callout {
-    width: 100%;
-  }
-  .callout p {
-    font-size: 0.9rem;
-  }
-  .coRound {
-    text-align: left;
-  }
-  .coRound .laser {
-    transform-origin: left center;
-  }
-  .rail {
-    width: calc(50% - var(--descent-margin));
-  }
 }
 
 /* ── reduced motion: nothing is hidden by an animation ────────────────────── */
@@ -896,13 +528,7 @@
   .slate,
   .s1Sub,
   .s1Line,
-  .s2Title,
-  .callout,
-  .coRound,
-  .calloutTxt,
-  .s5Lede,
-  .dialBid,
-  .dialRound {
+  .s5Lede {
     opacity: 1;
     transform: none;
   }
@@ -910,95 +536,6 @@
     text-align: left;
     transform: none;
   }
-  .laser {
-    transform: scaleX(1);
-  }
-
-  .s2Wrap {
-    align-items: stretch;
-  }
-  /* The dials are absolute inside a fixed-height band; both have to become
-     flow boxes together or the clocks collapse to nothing. */
-  .dials {
-    height: auto;
-    display: flex;
-    justify-content: center;
-    gap: clamp(1.5rem, 5vw, 3rem);
-    transform: none;
-  }
-  .dial {
-    position: static;
-    height: auto;
-    width: min(38vw, 240px);
-  }
-
-  .s3 .stage {
-    padding: clamp(4rem, 12vh, 8rem) var(--descent-margin);
-  }
-  .s3Wrap {
-    overflow: visible;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--descent-margin);
-  }
-  .rail {
-    position: static;
-    width: 100%;
-    transform: none !important;
-  }
-  .row {
-    flex: none;
-    height: clamp(7rem, 14vw, 11rem);
-    padding: 1.2rem 0;
-    opacity: 1;
-  }
-  .railB .clock {
-    /* Match each clock to its round when the animated rails become a table. */
-    font-size: clamp(1.75rem, 6vw, 4rem) !important;
-    white-space: nowrap;
-  }
-  .axis {
-    display: none;
-  }
-  .s3Note {
-    position: static;
-    grid-column: 1 / -1;
-    transform: none;
-    margin-top: 2rem;
-  }
-
-  /* The stack overlays the shear and the hammer in one grid cell, which only
-     works because one of them is animated away. */
-  .s4Stack {
-    display: block;
-  }
-  .s4Stack > * {
-    grid-area: auto;
-  }
-  .shear {
-    opacity: 1;
-    transform: none;
-  }
-  .halfTop {
-    clip-path: none;
-    transform: none;
-  }
-  .halfBot {
-    display: none;
-  }
-  .hammer {
-    opacity: 1;
-    transform: none;
-    font-size: clamp(2.75rem, 14vw, 13rem);
-    margin-top: 0.25em;
-  }
-  .s4Sub {
-    opacity: 1;
-  }
-  .flood {
-    opacity: 0;
-  }
-
   .cue i {
     animation: none;
   }

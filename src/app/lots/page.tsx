@@ -10,12 +10,8 @@ import { getLiveLots, getResultLots, getUpcomingLots } from "@/lib/api";
 import { t } from "@/lib/copy";
 import type { Lot } from "@/lib/types";
 import { CatalogueHero } from "@/components/lot/CatalogueHero";
-import { LiveMarquee } from "@/components/lot/LiveMarquee";
-import { HowItWorks, SoldStrip } from "@/components/lot/HomeSections";
-import { houseStats, livePrices } from "@/lib/repo/home";
-import { watched } from "@/lib/repo/watchlist";
-import { currentUser } from "@/lib/session";
-import { coverOf } from "@/lib/types";
+import { HowItWorks } from "@/components/lot/HomeSections";
+import { livePrices } from "@/lib/repo/home";
 
 export const metadata: Metadata = {
   title: t.lots.title,
@@ -25,14 +21,16 @@ export const metadata: Metadata = {
 /** Nine lots fill three desktop rows; phones use two columns. */
 const PAGE_SIZE = 9;
 
+/* No "all": the catalogue opens on what is about to start. */
 const FILTERS = [
-  { key: "all", label: t.lots.filterAll },
   { key: "live", label: t.lots.filterLive },
   { key: "upcoming", label: t.lots.filterUpcoming },
   { key: "results", label: t.lots.filterResults },
 ] as const;
 
 type FilterKey = (typeof FILTERS)[number]["key"];
+
+const DEFAULT_FILTER: FilterKey = "upcoming";
 
 /** searchParams values arrive as string | string[] | undefined. */
 function one(v: string | string[] | undefined): string | undefined {
@@ -53,53 +51,21 @@ export default async function LotsPage(props: PageProps<"/lots">) {
   const rawFilter = one(params.filter);
   const filter: FilterKey = FILTERS.some((f) => f.key === rawFilter)
     ? (rawFilter as FilterKey)
-    : "all";
+    : DEFAULT_FILTER;
 
-  const [live, upcoming, results, prices, stats, user] = await Promise.all([
+  const [live, upcoming, results, prices] = await Promise.all([
     getLiveLots(),
     getUpcomingLots(),
     getResultLots(),
     livePrices(),
-    houseStats(),
-    currentUser(),
   ]);
 
-  /* Which lots this viewer follows, for the hearts. null signed out, so each
-     heart becomes a way to sign in. */
-  const following = user
-    ? new Set((await watched(user.id)).map((w) => w.lotId))
-    : null;
+  const pools: Record<FilterKey, Lot[]> = { live, upcoming, results };
+  const houseEmpty = !live.length && !upcoming.length && !results.length;
 
-  /* Live first in the combined view — it is the only group with a clock. */
-  const pools: Record<FilterKey, Lot[]> = {
-    all: [...live, ...upcoming, ...results],
-    live,
-    upcoming,
-    results,
-  };
-  /*
-   * The hero's carousel: up to four lots with a photograph, live first, then
-   * upcoming, then results — the same order of interest as the grid. A lot
-   * without a photograph only appears when nothing else would.
-   */
-  const withCover = pools.all.filter((lot) => coverOf(lot));
-  const featured = (withCover.length ? withCover : pools.all).slice(0, 4);
-
-  /* The marquee's opening figures, so it paints with real prices before its
-     first poll. */
-  const priceOf = new Map(prices.map((p) => [p.id, p]));
-  const marquee = live.map((lot) => {
-    const p = priceOf.get(lot.id);
-    return {
-      id: lot.id,
-      code: lot.code,
-      title: lot.title,
-      currentPts: p?.currentPts ?? lot.currentPts ?? 0,
-      bidCount: p?.bidCount ?? lot.bidCount ?? 0,
-      round: p?.round ?? 1,
-    };
-  });
-  const sold = results.filter((lot) => lot.status === "sold").slice(0, 8);
+  /* Each live card's head count as of this render, so it paints with the
+     real figure before its first poll. */
+  const participantsOf = new Map(prices.map((p) => [p.id, p.participants]));
   const search = query.toLocaleLowerCase("mn");
   const matching = (pool: Lot[]) =>
     search
@@ -129,23 +95,19 @@ export default async function LotsPage(props: PageProps<"/lots">) {
     return `/lots?${values.toString()}#catalogue`;
   };
 
+  /* For an empty filter: the first one that does have lots. */
+  const elsewhere = FILTERS.find((f) => pools[f.key].length > 0);
+
   return (
     <>
       <SiteHeader />
 
       <main id="main" className="pt-28 md:pt-32">
-        <CatalogueHero lots={featured} />
-        <LiveMarquee lots={marquee} />
+        <CatalogueHero />
 
         <section id="catalogue" className="catalogue-collection gutter">
           <div className="collection-heading">
-            <div>
-              <p className="eyebrow text-electric">{t.lots.eyebrow}</p>
-              <h2 className="text-ink mt-3 text-2xl font-semibold tracking-tight md:text-3xl">
-                {t.lots.collectionTitle}
-              </h2>
-              <p className="text-muted mt-2 text-sm">{t.lots.collectionLede}</p>
-            </div>
+            <p className="text-muted text-sm">{t.lots.collectionLede}</p>
             <form
               action="/lots#catalogue"
               method="get"
@@ -175,9 +137,7 @@ export default async function LotsPage(props: PageProps<"/lots">) {
                 maxLength={100}
                 placeholder={t.lots.searchPlaceholder}
               />
-              <button type="submit" aria-label={t.lots.searchLabel}>
-                →
-              </button>
+              {/* No button: Enter in the field submits the form. */}
             </form>
           </div>
 
@@ -224,7 +184,7 @@ export default async function LotsPage(props: PageProps<"/lots">) {
               Two different kinds of empty, and saying the wrong one costs a
               visitor. "No lots in this category" is only true when another
               category has some — it invites a click that helps. When the whole
-              catalogue is empty it is a lie that sends somebody round all four
+              catalogue is empty it is a lie that sends somebody round all three
               filters before they leave, and right now it is the first thing
               anybody arriving at the site would read.
             */
@@ -242,7 +202,7 @@ export default async function LotsPage(props: PageProps<"/lots">) {
                     {t.lots.clearSearch}
                   </Link>
                 </>
-              ) : pools.all.length === 0 ? (
+              ) : houseEmpty ? (
                 <>
                   <p className="text-ink text-base">{t.lots.emptyHouse}</p>
                   <p className="text-muted mt-2 max-w-prose text-sm leading-relaxed">
@@ -258,12 +218,14 @@ export default async function LotsPage(props: PageProps<"/lots">) {
               ) : (
                 <>
                   <p className="text-muted text-sm">{t.lots.empty}</p>
-                  <Link
-                    href="/lots?filter=all#catalogue"
-                    className="text-accent mt-3 inline-block text-sm underline underline-offset-4"
-                  >
-                    {t.lots.emptyOther}
-                  </Link>
+                  {elsewhere && (
+                    <Link
+                      href={makeHref(1, elsewhere.key)}
+                      className="text-accent mt-3 inline-block text-sm underline underline-offset-4"
+                    >
+                      {t.lots.emptyOther(elsewhere.label)}
+                    </Link>
+                  )}
                 </>
               )}
             </div>
@@ -296,7 +258,7 @@ export default async function LotsPage(props: PageProps<"/lots">) {
                     <Reveal delay={(i % 3) * 80} y={18}>
                       <LotCard
                         lot={lot}
-                        watching={following ? following.has(lot.id) : null}
+                        participants={participantsOf.get(lot.id)}
                       />
                     </Reveal>
                   </ViewTransition>
@@ -312,8 +274,7 @@ export default async function LotsPage(props: PageProps<"/lots">) {
           )}
         </section>
 
-        <SoldStrip lots={sold} />
-        <HowItWorks stats={stats} />
+        <HowItWorks />
       </main>
 
       <Footer />

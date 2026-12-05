@@ -1,9 +1,9 @@
 import "server-only";
-import { query, queryOne } from "../db";
+import { query } from "../db";
 
 /**
- * The two things the catalogue's front page reads that no other page does:
- * where each live lot stands right now, and a few house totals.
+ * What the catalogue's cards read that no other page does: where each live
+ * lot stands right now, and how many people are in it.
  */
 
 export interface LivePrice {
@@ -13,9 +13,16 @@ export interface LivePrice {
   round: number;
   /** Epoch ms. */
   bidClockEndsAt: number;
+  /** Everyone who has pressed on this lot so far — one row each in
+      lot_participants, however many times they pressed. */
+  participants: number;
 }
 
-/** Every running lot's standing price and clock — one indexed scan. */
+/**
+ * Every running lot's standing price, clock and head count. The count is a
+ * scan of lot_participants' primary key, which leads with lot_id, so it stays
+ * an index lookup per running lot.
+ */
 export async function livePrices(): Promise<LivePrice[]> {
   const rows = await query<{
     lot_id: string;
@@ -23,10 +30,13 @@ export async function livePrices(): Promise<LivePrice[]> {
     bid_count: number;
     round: number;
     bid_clock_ends_at: Date;
+    participants: number;
   }>(
-    `SELECT lot_id, current_pts, bid_count, round, bid_clock_ends_at
-       FROM auctions
-      WHERE outcome = 'running'`,
+    `SELECT a.lot_id, a.current_pts, a.bid_count, a.round, a.bid_clock_ends_at,
+            (SELECT count(*) FROM lot_participants p
+              WHERE p.lot_id = a.lot_id)::int AS participants
+       FROM auctions a
+      WHERE a.outcome = 'running'`,
   );
   return rows.map((r) => ({
     id: r.lot_id,
@@ -34,32 +44,6 @@ export async function livePrices(): Promise<LivePrice[]> {
     bidCount: r.bid_count,
     round: r.round,
     bidClockEndsAt: new Date(r.bid_clock_ends_at).getTime(),
+    participants: r.participants,
   }));
-}
-
-export interface HouseStats {
-  lots: number;
-  /** Bids placed in the last 24 hours, on any lot. */
-  bidsToday: number;
-  /** Distinct people who have ever entered a lot. */
-  bidders: number;
-}
-
-export async function houseStats(): Promise<HouseStats> {
-  const row = await queryOne<{
-    lots: string;
-    bids_today: string;
-    bidders: string;
-  }>(
-    `SELECT (SELECT count(*) FROM lots) AS lots,
-            (SELECT count(*) FROM bids
-              WHERE placed_at > now() - interval '24 hours') AS bids_today,
-            (SELECT count(DISTINCT user_id) FROM lot_participants) AS bidders`,
-  );
-  /* count() comes back from pg as a string (bigint), hence Number(). */
-  return {
-    lots: Number(row?.lots ?? 0),
-    bidsToday: Number(row?.bids_today ?? 0),
-    bidders: Number(row?.bidders ?? 0),
-  };
 }
