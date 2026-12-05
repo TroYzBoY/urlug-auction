@@ -17,10 +17,7 @@ const LINKS = [
   { href: "/lots", label: t.nav.lots, desktop: true },
   { href: "/rules", label: t.nav.rules, desktop: true },
   { href: "/about", label: t.nav.about, desktop: true },
-  /* The home is the catalogue now, and the live lot, round ladder, index and
-     results live at /overview. It sits in the burger for the same reason
-     contact does — the pill is already full at three labels. */
-  { href: "/overview", label: t.nav.overview, desktop: false },
+  /* In the burger only — the pill is already full at three labels. */
   { href: "/contact", label: t.nav.contact, desktop: false },
 ] as const;
 

@@ -2,19 +2,18 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/site/Footer";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Reveal } from "@/components/site/Reveal";
-import { POINT_MNT, ROUNDS, TOTAL_MINUTES, TOTAL_ROUNDS } from "@/lib/auction";
-import { bidClockLabel, groupNumber } from "@/lib/format";
+import { ROUNDS, TOTAL_ROUNDS } from "@/lib/auction";
+import { bidClockLabel } from "@/lib/format";
 import { t } from "@/lib/copy";
 
+/* The lede is no longer printed on the page; it stays as the description
+   search results and link previews show. */
 export const metadata: Metadata = {
   title: t.rules.title,
   description: t.rules.lede,
 };
 
 export default function RulesPage() {
-  const hours = Math.floor(TOTAL_MINUTES / 60);
-  const minutes = TOTAL_MINUTES % 60;
-
   return (
     <>
       <SiteHeader />
@@ -26,19 +25,6 @@ export default function RulesPage() {
         >
           {t.rules.title}
         </h1>
-        <p
-          className="mt-6 max-w-xl text-base leading-relaxed text-ink-soft md:text-lg"
-        >
-          {t.rules.lede}
-        </p>
-
-        <p
-          data-numerals
-          className="mt-7 text-sm text-muted"
-        >
-          {TOTAL_ROUNDS} тойрог · {hours} цаг {minutes} минут · 1{" "}
-          {t.common.point} = {groupNumber(POINT_MNT)}₮
-        </p>
 
         {/* ── The numbers ───────────────────────────────────────────────── */}
         <Reveal
@@ -84,15 +70,8 @@ export default function RulesPage() {
           y={20}
         >
           <Rule title={t.rules.pointsTitle} body={t.rules.pointsBody} />
-          <Rule title={t.rules.clocksBidTitle} body={t.rules.clocksBidBody} />
-          {/*
-            When the sale actually ends is the question the clock rule leaves
-            open, since a bid clock running out does not end it on its own — so
-            it gets a rule of its own rather than a clause buried in another.
-          */}
           <Rule title={t.rules.clocksEndTitle} body={t.rules.clocksEndBody} />
           <Rule title={t.rules.winnerTitle} body={t.rules.winnerBody} highlight />
-          <Rule title={t.rules.lateTitle} body={t.rules.lateBody} />
         </Reveal>
       </main>
 

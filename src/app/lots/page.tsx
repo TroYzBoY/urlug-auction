@@ -21,10 +21,11 @@ export const metadata: Metadata = {
 /** Nine lots fill three desktop rows; phones use two columns. */
 const PAGE_SIZE = 9;
 
-/* No "all": the catalogue opens on what is about to start. */
+/* No "all": the catalogue opens on what is about to start, and that filter
+   comes first. */
 const FILTERS = [
-  { key: "live", label: t.lots.filterLive },
   { key: "upcoming", label: t.lots.filterUpcoming },
+  { key: "live", label: t.lots.filterLive },
   { key: "results", label: t.lots.filterResults },
 ] as const;
 

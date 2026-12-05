@@ -41,7 +41,6 @@ const GROUPS = [
     heading: t.footer.groupCatalogue,
     links: [
       { href: "/lots", label: t.nav.lots },
-      { href: "/overview", label: t.nav.overview },
       { href: "/lots?filter=results#catalogue", label: t.home.results },
     ],
   },

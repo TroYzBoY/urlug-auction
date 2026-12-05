@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AccountShell, Panel, Stat } from "@/components/account/AccountShell";
 import { TopupPackages } from "@/components/account/TopupPackages";
 import { ledgerHistory } from "@/lib/repo/account";
-import { PACKAGES, findTopup, topupHistory } from "@/lib/repo/topups";
+import { findTopup, topupHistory } from "@/lib/repo/topups";
 import { currentUser } from "@/lib/session";
 import { groupNumber, lotDate, pts, ptsToMnt } from "@/lib/format";
 import { t } from "@/lib/copy";
@@ -77,7 +77,7 @@ export default async function WalletPage(props: PageProps<"/wallet">) {
           <h2 className="text-lg font-medium tracking-[-0.02em] text-ink">
             {t.account.packages}
           </h2>
-          <TopupPackages packages={[...PACKAGES]} />
+          <TopupPackages />
         </section>
       )}
 

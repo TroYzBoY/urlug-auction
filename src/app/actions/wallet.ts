@@ -5,17 +5,23 @@ import { redirect } from "next/navigation";
 import { recordDetached } from "@/lib/audit";
 import { createInvoice } from "@/lib/payments";
 import { LIMITS, consume } from "@/lib/rate-limit";
-import { createTopup, findPackage } from "@/lib/repo/topups";
+import { createTopup } from "@/lib/repo/topups";
 import { clientIpFrom, currentUser } from "@/lib/session";
+import { MAX_TOPUP_POINTS, MIN_TOPUP_POINTS, isTopupPoints } from "@/lib/pricing";
+import { pts } from "@/lib/format";
 import { t } from "@/lib/copy";
 
 /**
  * Starting a top-up.
  *
- * The bidder chooses a package; the server decides the price. `points` is the
- * only thing the form sends, and it is looked up in `PACKAGES` — a client that
- * could name its own `amountMnt` could buy 400 points for one tögrög.
+ * The bidder chooses a package or types a number of points; the server decides
+ * the price. `points` is the only thing either form sends, and its price comes
+ * from `priceMnt` — a client that could name its own `amountMnt` could buy 400
+ * points for one tögrög.
  */
+
+const badPoints = () =>
+  t.account.badTopupPoints(pts(MIN_TOPUP_POINTS), pts(MAX_TOPUP_POINTS));
 
 export type WalletState = { status: "idle" } | { status: "error"; message: string };
 
@@ -32,9 +38,12 @@ export async function startTopup(
     };
   }
 
-  const points = Number.parseInt(String(formData.get("points") ?? ""), 10);
-  if (!findPackage(points)) {
-    return { status: "error", message: "Багц сонгоно уу." };
+  /* Number(), not parseInt: "12.5" or "40abc" is refused rather than read
+     as 12 or 40. */
+  const raw = String(formData.get("points") ?? "").trim();
+  const points = raw === "" ? Number.NaN : Number(raw);
+  if (!isTopupPoints(points)) {
+    return { status: "error", message: badPoints() };
   }
 
   const ip = clientIpFrom(await headers());
@@ -48,7 +57,7 @@ export async function startTopup(
 
   const created = await createTopup(user.id, points, ip);
   if (!created.ok) {
-    return { status: "error", message: "Багц сонгоно уу." };
+    return { status: "error", message: badPoints() };
   }
 
   let paymentUrl: string;

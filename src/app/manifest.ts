@@ -14,7 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: t.home.lede,
     // The catalogue, not the cinematic landing: someone who pinned the site
     // wants the lots, not the title sequence, every time.
-    start_url: "/overview",
+    start_url: "/lots",
     display: "standalone",
     background_color: "#080b16",
     theme_color: "#080b16",

@@ -2,10 +2,10 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { query, queryOne, transaction } from "../db";
 import { record } from "../audit";
-import { POINT_MNT } from "../auction";
 import { t } from "../copy";
 import { groupNumber } from "../format";
 import { enqueue } from "./notifications";
+import { discountPct, isTopupPoints, priceMnt } from "../pricing";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -26,36 +26,6 @@ import { enqueue } from "./notifications";
  * needs merchant credentials, which are not in this repository.
  * ─────────────────────────────────────────────────────────────────────────────
  */
-
-export interface Package {
-  /** Points credited. */
-  points: number;
-  /** Price in ₮. */
-  amountMnt: number;
-  /** Marketing label, e.g. "Хамгийн түгээмэл". */
-  tag?: string;
-}
-
-/**
- * What a bidder can buy.
- *
- * Priced at face value — 1 point costs exactly `POINT_MNT` — with no discount
- * for buying more. That is a deliberate choice for an auction house rather than
- * an oversight: volume discounts on the currency you bid with quietly change
- * what a lot cost different bidders, and the hammer price stops meaning one
- * thing. If commercial reality demands tiers, change them here; nothing else
- * reads these numbers.
- */
-export const PACKAGES: readonly Package[] = [
-  { points: 25, amountMnt: 25 * POINT_MNT },
-  { points: 60, amountMnt: 60 * POINT_MNT, tag: "Түгээмэл" },
-  { points: 150, amountMnt: 150 * POINT_MNT },
-  { points: 400, amountMnt: 400 * POINT_MNT },
-] as const;
-
-export function findPackage(points: number): Package | null {
-  return PACKAGES.find((p) => p.points === points) ?? null;
-}
 
 /** Pending top-ups expire, so an abandoned one does not sit forever. */
 const EXPIRY_MINUTES = 30;
@@ -94,17 +64,18 @@ function toRow(r: {
 }
 
 /**
- * Opens a top-up. The price comes from `PACKAGES`, never from the request —
- * a client that could name its own `amountMnt` could buy 400 points for one
+ * Opens a top-up for any whole number of points in range — a package's or one
+ * the bidder typed. The price comes from `priceMnt`, never from the request: a
+ * client that could name its own `amountMnt` could buy 400 points for one
  * tögrög.
  */
 export async function createTopup(
   userId: number,
   points: number,
   ip: string | null,
-): Promise<{ ok: true; topup: TopupRow } | { ok: false; reason: "bad-package" }> {
-  const pkg = findPackage(points);
-  if (!pkg) return { ok: false, reason: "bad-package" };
+): Promise<{ ok: true; topup: TopupRow } | { ok: false; reason: "bad-points" }> {
+  if (!isTopupPoints(points)) return { ok: false, reason: "bad-points" };
+  const amountMnt = priceMnt(points);
 
   return transaction(async (client) => {
     // Ours, and unguessable: it is sent to the provider and comes back in a
@@ -115,7 +86,7 @@ export async function createTopup(
       `INSERT INTO topups (user_id, points, amount_mnt, reference, expires_at)
        VALUES ($1, $2, $3, $4, now() + ($5 || ' minutes')::interval)
        RETURNING id, points, amount_mnt, status, reference, provider_ref, created_at, paid_at`,
-      [userId, pkg.points, pkg.amountMnt, reference, String(EXPIRY_MINUTES)],
+      [userId, points, amountMnt, reference, String(EXPIRY_MINUTES)],
     );
 
     await record(client, {
@@ -123,7 +94,7 @@ export async function createTopup(
       action: "topup.created",
       targetType: "topup",
       targetId: reference,
-      detail: { points: pkg.points, amountMnt: pkg.amountMnt },
+      detail: { points, amountMnt, discountPct: discountPct(points) },
       ip,
     });
 
