@@ -30,6 +30,7 @@ test("registering asks for a code and signs the bidder in", async ({ page }) => 
   await page.getByLabel(/^Овог$/).fill("Мөнхболд");
   await page.getByLabel(/^Нэр$/).fill("Батбаяр");
   await page.getByLabel(/Утасны дугаар/).fill("99117777");
+  await page.getByLabel(/^И-мэйл$/).fill("bat@example.com");
   await page.getByLabel(/^Нууц үг$/).fill("test-password-123");
   await page.getByLabel(/Нууц үгээ давтах/).fill("test-password-123");
   await page.getByLabel(/Төрсөн огноо/).fill("1995-06-15");
@@ -55,6 +56,7 @@ test("registering under 18 is refused", async ({ page }) => {
   await page.getByLabel(/^Овог$/).fill("Дорж");
   await page.getByLabel(/^Нэр$/).fill("Залуу");
   await page.getByLabel(/Утасны дугаар/).fill("99118888");
+  await page.getByLabel(/^И-мэйл$/).fill("zaluu@example.com");
   await page.getByLabel(/^Нууц үг$/).fill("test-password-123");
   await page.getByLabel(/Нууц үгээ давтах/).fill("test-password-123");
 
@@ -81,6 +83,25 @@ test("a wrong password does not say which half was wrong", async ({ page }) => {
   // The same sentence an unknown number produces. Distinguishing them would
   // turn the form into a directory of who banks here.
   await expect(message).toContainText(/Утасны дугаар эсвэл нууц үг буруу/);
+});
+
+/*
+ * By email only — the form asks for an address, not a number, and moves to
+ * the code step whether or not the address is registered (the answer must not
+ * say which).
+ */
+test("forgot password asks for an email and moves to the emailed-code step", async ({
+  page,
+}) => {
+  await page.goto("/forgot");
+  await expect(page.getByLabel(/Утасны дугаар/)).toHaveCount(0);
+
+  await page.getByLabel(/^И-мэйл$/).fill("nobody@example.com");
+  await page.getByRole("button", { name: /Код илгээх/ }).click();
+
+  await expect(page.getByLabel(/Баталгаажуулах код/)).toBeVisible();
+  await expect(page.getByText(/nobody@example\.com/)).toBeVisible();
+  await expect(page.getByLabel(/^Шинэ нууц үг$/)).toBeVisible();
 });
 
 test("signing out ends the session", async ({ page }) => {

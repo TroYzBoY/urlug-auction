@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { REGISTRATION_CONSENTS, TERMS_VERSION } from "@/lib/legal";
 import { LIMITS, consume } from "@/lib/rate-limit";
 import { recordDetached } from "@/lib/audit";
@@ -14,9 +15,17 @@ import {
   destroySession,
   revokeAllSessions,
 } from "@/lib/session";
-import { SmsDeliveryError, issueCode, otpBypassed, verifyCode } from "@/lib/sms";
+import {
+  SmsDeliveryError,
+  issueCode,
+  issueResetCode,
+  otpBypassed,
+  verifyCode,
+} from "@/lib/sms";
+import { EmailDeliveryError } from "@/lib/email";
 import {
   createUser,
+  findByEmail,
   findByPhone,
   markPhoneVerified,
   setPassword,
@@ -26,6 +35,7 @@ import {
   loginSchema,
   otpSchema,
   registerSchema,
+  resetRequestSchema,
   resetSchema,
 } from "@/lib/validation";
 
@@ -37,20 +47,25 @@ import {
  * bidder who cannot be reached cannot be handed a lot, so verification is not
  * an optional extra here — `placeBid` refuses an unverified account.
  *
+ * A forgotten password is recovered by EMAIL, and only by email: the reset code
+ * goes to the address on the account, never by SMS.
+ *
  * ── On not saying which half was wrong ───────────────────────────────────────
  *
  * Every failure below returns one message: "Утасны дугаар эсвэл нууц үг буруу
  * байна." Distinguishing them turns the login form into a directory of who
  * banks here. The same reasoning runs through `requestReset`, which reports
- * success for numbers that do not exist.
+ * success for addresses that do not exist.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export type AuthState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  /** Registered or reset-requested: the form switches to the code step. */
+  /** Registered, or logged in unverified: the form switches to the SMS code step. */
   | { status: "code-sent"; phone: string }
+  /** Reset requested: the form switches to the emailed-code step. */
+  | { status: "reset-sent"; email: string }
   | { status: "ok" };
 
 const GENERIC_LOGIN_ERROR = "Утасны дугаар эсвэл нууц үг буруу байна.";
@@ -68,16 +83,13 @@ const GENERIC_LOGIN_ERROR = "Утасны дугаар эсвэл нууц үг 
  * messages is an outage — every new bidder is locked out for its duration —
  * and it is invisible from the outside, because the pages all still render.
  */
-async function sendCode(
-  phone: string,
-  purpose: "verify" | "reset",
-): Promise<AuthState | null> {
+async function sendCode(phone: string): Promise<AuthState | null> {
   try {
-    await issueCode(phone, purpose);
+    await issueCode(phone);
     return null;
   } catch (err) {
     if (!(err instanceof SmsDeliveryError)) throw err;
-    reportError(err, { event: "otp.delivery_failed", purpose });
+    reportError(err, { event: "otp.delivery_failed", purpose: "verify" });
     return { status: "error", message: t.auth.codeUndelivered };
   }
 }
@@ -100,6 +112,7 @@ export async function register(
     familyName: formData.get("familyName"),
     name: formData.get("name"),
     phone: formData.get("phone"),
+    email: formData.get("email"),
     password: formData.get("password"),
     passwordConfirm: formData.get("passwordConfirm"),
     dateOfBirth: formData.get("dateOfBirth"),
@@ -124,6 +137,7 @@ export async function register(
     familyName: parsed.data.familyName,
     name: parsed.data.name,
     phone: parsed.data.phone,
+    email: parsed.data.email,
     passwordHash,
     dateOfBirth: parsed.data.dateOfBirth,
     termsVersion: TERMS_VERSION,
@@ -134,13 +148,13 @@ export async function register(
 
   if (!created.ok) {
     /*
-     * The number is already registered. Reported as if it were not, and no code
-     * is sent — a distinct message here would confirm membership to anyone who
-     * types a number in.
+     * The number — or the email — is already registered. Reported as if it
+     * were not, and no code is sent: a distinct message here would confirm
+     * membership to anyone who types a number or an address in.
      */
     recordDetached({
       action: "user.register_duplicate",
-      detail: { phone: parsed.data.phone },
+      detail: { phone: parsed.data.phone, reason: created.reason },
       ip,
       userAgent,
     });
@@ -168,7 +182,7 @@ export async function register(
     redirect("/lots");
   }
 
-  const undelivered = await sendCode(parsed.data.phone, "verify");
+  const undelivered = await sendCode(parsed.data.phone);
   if (undelivered) return undelivered;
   return { status: "code-sent", phone: parsed.data.phone };
 }
@@ -254,7 +268,7 @@ export async function resendCode(
     };
   }
 
-  const undelivered = await sendCode(parsed.data, "verify");
+  const undelivered = await sendCode(parsed.data);
   if (undelivered) return undelivered;
   return { status: "code-sent", phone: parsed.data };
 }
@@ -314,7 +328,7 @@ export async function login(
   if (!user.phone_verified_at && !otpBypassed()) {
     // Correct credentials, unverified number: send a fresh code rather than
     // stranding them at a form they cannot get past.
-    const undelivered = await sendCode(user.phone, "verify");
+    const undelivered = await sendCode(user.phone);
     if (undelivered) return undelivered;
     return { status: "code-sent", phone: user.phone };
   }
@@ -353,31 +367,66 @@ export async function logout(): Promise<void> {
 
 /* ── Password reset ──────────────────────────────────────────────────────── */
 
+/*
+ * By EMAIL only. The form asks for an address, the code goes to that address
+ * if — and only if — an active account has it, and nothing is ever texted.
+ * An account with no address on it cannot reset; its owner adds one on
+ * /profile while they can still sign in, or asks the house.
+ */
 export async function requestReset(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const parsed = otpSchema.shape.phone.safeParse(formData.get("phone"));
+  const parsed = resetRequestSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) {
-    return { status: "error", message: "Утасны дугаар буруу байна." };
+    return { status: "error", message: firstError(parsed.error) };
   }
+  const { email } = parsed.data;
 
-  const limited = await consume(`reset:${parsed.data}`, LIMITS.passwordReset);
-  if (!limited.ok) {
+  /*
+   * By address AND by IP. By address alone, one host can mail every inbox on
+   * a list; by IP alone, a distributed sender can bury one inbox. The IP budget
+   * is wider because Mongolian mobile carriers put many people behind one
+   * address.
+   */
+  const { ip } = await context();
+  const [byEmail, byIp] = await Promise.all([
+    consume(`reset:email:${email}`, LIMITS.passwordReset),
+    consume(`reset:ip:${ip ?? "unknown"}`, LIMITS.passwordResetIp),
+  ]);
+  if (!byEmail.ok || !byIp.ok) {
     return { status: "error", message: "Хэт олон оролдлого. Түр хүлээнэ үү." };
   }
 
-  const user = await findByPhone(parsed.data);
-  /*
-   * The reset path answers the same way whether or not the account exists, so a
-   * delivery failure must not become a distinguishing error either — it is
-   * logged and swallowed. Telling an attacker "we tried to text that number"
-   * is the account enumeration this branch exists to prevent.
-   */
-  if (user && user.status === "active") await sendCode(parsed.data, "reset");
+  const user = await findByEmail(email);
+  if (user && user.status === "active" && user.email) {
+    const { phone, email: to } = user;
+    /*
+     * Sent AFTER the response, not before it. Talking to an SMTP server takes
+     * a second or more, and a reply that came back that much slower for
+     * addresses that exist would be the very membership oracle the identical
+     * answer below exists to deny. `after` keeps the function alive until the
+     * mail is handed over (waitUntil on Vercel).
+     *
+     * A delivery failure is logged and swallowed for the same reason: telling
+     * the visitor "we could not mail that address" says the address is ours.
+     */
+    after(async () => {
+      try {
+        await issueResetCode(phone, to);
+      } catch (err) {
+        reportError(err, {
+          event:
+            err instanceof EmailDeliveryError
+              ? "reset.delivery_failed"
+              : "reset.issue_failed",
+        });
+      }
+    });
+  }
 
-  // Reported identically whether or not the number is registered.
-  return { status: "code-sent", phone: parsed.data };
+  // Reported identically whether or not the address is registered.
+  return { status: "reset-sent", email };
 }
 
 export async function completeReset(
@@ -385,9 +434,10 @@ export async function completeReset(
   formData: FormData,
 ): Promise<AuthState> {
   const parsed = resetSchema.safeParse({
-    phone: formData.get("phone"),
+    email: formData.get("email"),
     code: formData.get("code"),
     password: formData.get("password"),
+    passwordConfirm: formData.get("passwordConfirm"),
   });
   if (!parsed.success) {
     return { status: "error", message: firstError(parsed.error) };
@@ -395,28 +445,34 @@ export async function completeReset(
 
   const { ip, userAgent } = await context();
   const limited = await consume(
-    `otp-verify:${parsed.data.phone}`,
+    `reset-verify:${parsed.data.email}`,
     LIMITS.otpVerify,
   );
   if (!limited.ok) {
     return { status: "error", message: "Хэт олон оролдлого. Түр хүлээнэ үү." };
   }
 
-  const result = await verifyCode(parsed.data.phone, "reset", parsed.data.code);
+  /*
+   * No account behind the address reads exactly like a wrong code — it is the
+   * same answer the request step gave, carried through to this one.
+   */
+  const user = await findByEmail(parsed.data.email);
+  if (!user || user.status !== "active") {
+    return { status: "error", message: "Код буруу байна." };
+  }
+
+  const result = await verifyCode(user.phone, "reset", parsed.data.code);
   if (result !== "ok") {
     return {
       status: "error",
       message:
         result === "expired"
-          ? "Кодын хугацаа дууссан."
+          ? "Кодын хугацаа дууссан. Шинэ код авна уу."
           : result === "exhausted"
             ? "Хэт олон удаа буруу оруулсан. Шинэ код авна уу."
             : "Код буруу байна.",
     };
   }
-
-  const user = await findByPhone(parsed.data.phone);
-  if (!user) return { status: "error", message: GENERIC_LOGIN_ERROR };
 
   await setPassword(user.id, await hashPassword(parsed.data.password));
   /*

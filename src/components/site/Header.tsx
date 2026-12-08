@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { LiveDot } from "@/components/lot/LotCard";
+import { BrandMark } from "./BrandMark";
 import { NotificationBell, type BellItem } from "./NotificationBell";
 import { t } from "@/lib/copy";
 import { pts } from "@/lib/format";
@@ -119,9 +120,12 @@ export function Header({
 
             <Link
               href="/lots"
-              className="house-wordmark text-ink min-w-0 truncate font-sans text-xs font-bold tracking-[0.2em] uppercase"
+              className="house-wordmark text-ink min-w-0 gap-2.5 font-sans text-xs font-bold tracking-[0.2em] uppercase"
             >
-              {t.brand.name}
+              <BrandMark height={26} eager />
+              {/* `truncate` on the name, not the link: on the link it would
+                  clip the mark's glow along with the overflowing text. */}
+              <span className="truncate">{t.brand.name}</span>
             </Link>
           </div>
 
@@ -151,6 +155,7 @@ export function Header({
           href="/lots"
           className="house-wordmark text-ink shrink-0 font-sans text-[0.9375rem] font-bold tracking-[0.14em] uppercase"
         >
+          <BrandMark height={34} eager />
           <span>
             {t.brand.name}
             <span className="house-brand-caption">AUCTION HOUSE</span>

@@ -88,6 +88,39 @@ export const env = {
   },
 
   /**
+   * SMTP, for the one thing that goes by email: the password-reset code (see
+   * src/lib/email.ts). SMTP rather than one provider's HTTP API so that any of
+   * them works — Gmail with an app password, Zoho, or the SMTP endpoint that
+   * Resend, SendGrid and Mailgun all offer.
+   *
+   * Absent in development, where the message goes to the server log. Absent in
+   * production is a boot WARNING rather than a refusal: everything else on the
+   * site works without it, and only a forgotten password cannot be reset.
+   */
+  get smtpHost(): string | null {
+    return process.env.SMTP_HOST?.trim() || null;
+  },
+  /** 587 (STARTTLS) by default; 465 switches to implicit TLS. */
+  get smtpPort(): number {
+    return optionalInt("SMTP_PORT", 587);
+  },
+  get smtpUser(): string | null {
+    return process.env.SMTP_USER?.trim() || null;
+  },
+  get smtpPass(): string | null {
+    return process.env.SMTP_PASS || null;
+  },
+  /**
+   * The From header. Falls back to the SMTP login, which is what Gmail sends
+   * as regardless — most providers refuse a From they have not verified.
+   */
+  get smtpFrom(): string | null {
+    return (
+      process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || null
+    );
+  },
+
+  /**
    * Skips phone verification entirely — see `otpBypassed()` in src/lib/sms.ts.
    * A development convenience for a machine with no SMS provider, where the
    * only place a code appears is the server log.
@@ -117,10 +150,11 @@ export const env = {
    * account, and verification is what makes a winner reachable — so this must
    * come off before the house takes real money.
    *
-   * It never applies to a password reset. Handing out a session to somebody who
-   * knows a phone number is one thing; letting them take over an existing
-   * account by resetting its password is a different hole, and turning this on
-   * must not open it.
+   * It never applies to a password reset — that goes by email and has nothing
+   * to do with this flag. Handing out a session to somebody who knows a phone
+   * number is one thing; letting them take over an existing account by
+   * resetting its password is a different hole, and turning this on must not
+   * open it.
    *
    *   fly secrets unset ALLOW_UNVERIFIED_SIGNUP --app urlug
    */
@@ -223,14 +257,37 @@ export function assertRuntimeEnv(): void {
         ...(env.smsApiUrl
           ? []
           : [
-              "     No SMS_API_URL either: NO TEXT IS SENT. Winners are not told,",
-              "     and a forgotten password cannot be reset.",
+              "     No SMS_API_URL either: NO TEXT IS SENT. Winners are not told.",
             ]),
         "     Remove it as soon as a gateway works:",
         "       fly secrets unset ALLOW_UNVERIFIED_SIGNUP",
         "       (on Vercel: Settings → Environment Variables)",
         "",
       ].join("\n"),
+    );
+  }
+
+  /*
+   * A warning, not a refusal. Without SMTP the site works in every respect but
+   * one — nobody can reset a forgotten password, because the code goes by
+   * email only — and taking the whole site down over that would be the larger
+   * outage. But it is invisible from the outside (the reset form answers the
+   * same way either way, on purpose), so the log says it at every boot.
+   */
+  if (IS_PRODUCTION && !env.smtpHost) {
+    console.warn(
+      [
+        "",
+        "  ⚠  SMTP_HOST is not set - PASSWORD RESET EMAILS ARE NOT SENT.",
+        "     The reset code goes by email only; without SMTP nobody who",
+        "     forgets a password can get back in. See .env.example.",
+        "",
+      ].join("\n"),
+    );
+  } else if (IS_PRODUCTION && !env.smtpFrom) {
+    problems.push(
+      "SMTP_HOST is set but neither SMTP_FROM nor SMTP_USER is — a reset " +
+        "email needs a From address. See .env.example.",
     );
   }
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { firstError, loginSchema, lotSchema, registerSchema } from "./validation";
+import {
+  firstError,
+  loginSchema,
+  lotSchema,
+  registerSchema,
+  resetRequestSchema,
+  resetSchema,
+} from "./validation";
 import { MINIMUM_AGE } from "./legal";
 
 /**
@@ -24,6 +31,7 @@ const VALID = {
   familyName: "Мөнхболд",
   name: "Батбаяр",
   phone: "99112233",
+  email: "bat@example.com",
   password: "test-password-123",
   passwordConfirm: "test-password-123",
   dateOfBirth: "1995-06-15",
@@ -62,7 +70,7 @@ describe("registerSchema", () => {
    * field that is absent and a field that is empty are different inputs, and
    * only the first one tells you the form never sent it.
    */
-  it.each(["name", "phone", "password", "passwordConfirm", "dateOfBirth"])(
+  it.each(["name", "phone", "email", "password", "passwordConfirm", "dateOfBirth"])(
     "rejects %s arriving as null, which is what an unsubmitted field looks like",
     (field) => {
       const parsed = registerSchema.safeParse({ ...VALID, [field]: null });
@@ -97,6 +105,24 @@ describe("registerSchema", () => {
   it("normalises a spaced phone number rather than rejecting it", () => {
     const parsed = registerSchema.safeParse({ ...VALID, phone: "9911 2233" });
     expect(parsed.success && parsed.data.phone).toBe("99112233");
+  });
+
+  /*
+   * Required, because a forgotten password is recovered by email and only by
+   * email — an account without one could never get back in.
+   */
+  it("requires an email", () => {
+    expect(registerSchema.safeParse({ ...VALID, email: "" }).success).toBe(false);
+    expect(registerSchema.safeParse({ ...VALID, email: "not-an-address" }).success).toBe(false);
+  });
+
+  /*
+   * Lower-cased and trimmed, so one inbox cannot become two accounts by its
+   * capitals — the database's unique index compares lower() as well.
+   */
+  it("normalises the email's case and surrounding space", () => {
+    const parsed = registerSchema.safeParse({ ...VALID, email: "  Bat@Example.COM " });
+    expect(parsed.success && parsed.data.email).toBe("bat@example.com");
   });
 
   it("refuses an unticked terms box", () => {
@@ -174,6 +200,38 @@ describe("loginSchema", () => {
       password: "test-password-123",
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+/*
+ * The password reset is by email only: the request names an address, and the
+ * code is redeemed with that address — never with a phone number.
+ */
+describe("password reset schemas", () => {
+  const RESET = {
+    email: "bat@example.com",
+    code: "123456",
+    password: "new-password-123",
+    passwordConfirm: "new-password-123",
+  };
+
+  it("asks for an email, not a phone number", () => {
+    expect(resetRequestSchema.safeParse({ email: "Bat@Example.com" }).success).toBe(true);
+    expect(resetRequestSchema.safeParse({ phone: "99112233" }).success).toBe(false);
+  });
+
+  it("accepts a code, an address and a matching new password", () => {
+    expect(resetSchema.safeParse(RESET).success).toBe(true);
+  });
+
+  it("refuses a new password whose confirmation differs", () => {
+    const parsed = resetSchema.safeParse({ ...RESET, passwordConfirm: "something-else" });
+    expect(parsed.success).toBe(false);
+    expect(firstError(parsed.error!)).toMatch(/таарахгүй/);
+  });
+
+  it("refuses a code that is not six digits", () => {
+    expect(resetSchema.safeParse({ ...RESET, code: "12345" }).success).toBe(false);
   });
 });
 

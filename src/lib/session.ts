@@ -29,6 +29,8 @@ export interface SessionUser {
   /** Family name (овог). Null on accounts created before the split. */
   familyName: string | null;
   phone: string;
+  /** Where a password-reset code goes. Null until the bidder adds one. */
+  email: string | null;
   paddle: string;
   role: "bidder" | "admin";
   status: "active" | "suspended" | "closed";
@@ -53,6 +55,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
     name: string;
     family_name: string | null;
     phone: string;
+    email: string | null;
     paddle: string;
     role: SessionUser["role"];
     status: SessionUser["status"];
@@ -60,7 +63,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
     balance_pts: number | null;
   }>(
     `
-    SELECT u.id, u.name, u.family_name, u.phone, u.paddle, u.role, u.status, u.phone_verified_at,
+    SELECT u.id, u.name, u.family_name, u.phone, u.email, u.paddle, u.role, u.status, u.phone_verified_at,
            b.pts AS balance_pts
       FROM sessions s
       JOIN users    u ON u.id = s.user_id
@@ -86,6 +89,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
     name: row.name,
     familyName: row.family_name,
     phone: row.phone,
+    email: row.email,
     paddle: row.paddle,
     role: row.role,
     status: row.status,

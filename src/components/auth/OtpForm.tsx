@@ -2,16 +2,14 @@
 
 import { useActionState, useId } from "react";
 import { useFormStatus } from "react-dom";
-import {
-  completeReset,
-  resendCode,
-  verifyPhone,
-  type AuthState,
-} from "@/app/actions/auth";
+import { resendCode, verifyPhone, type AuthState } from "@/app/actions/auth";
 import { t } from "@/lib/copy";
 
 /**
- * The code step, shared by phone verification and password reset.
+ * The SMS code step of phone verification.
+ *
+ * Verification only. A password reset never goes by SMS — its code is emailed,
+ * and its step is `ResetCodeForm` in ForgotForm.tsx.
  *
  * The phone number travels in a hidden field rather than in a cookie or the
  * URL. It has to survive the round trip somehow, and of the three this is the
@@ -22,25 +20,16 @@ import { t } from "@/lib/copy";
  * without the code that was sent to it — so nothing is lost by the user being
  * able to edit it.
  */
-export function OtpForm({
-  phone,
-  purpose,
-}: {
-  phone: string;
-  /** "verify" signs the bidder in; "reset" also sets a new password. */
-  purpose: "verify" | "reset";
-}) {
-  const [state, formAction] = useActionState<AuthState, FormData>(
-    purpose === "verify" ? verifyPhone : completeReset,
-    { status: "idle" },
-  );
+export function OtpForm({ phone }: { phone: string }) {
+  const [state, formAction] = useActionState<AuthState, FormData>(verifyPhone, {
+    status: "idle",
+  });
   const [resendState, resendAction] = useActionState<AuthState, FormData>(
     resendCode,
     { status: "idle" },
   );
 
   const codeId = useId();
-  const passwordId = useId();
   const noticeId = useId();
 
   return (
@@ -76,23 +65,6 @@ export function OtpForm({
             className="border-line bg-ground text-ink focus:border-accent mt-2 h-12 w-full border px-3.5 text-center text-2xl tracking-[0.4em] transition-colors focus:outline-none"
           />
         </div>
-
-        {purpose === "reset" && (
-          <div className="mt-5">
-            <label htmlFor={passwordId} className="eyebrow">
-              {t.auth.newPassword}
-            </label>
-            <input
-              id={passwordId}
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              required
-              className="border-line bg-ground text-ink focus:border-accent mt-2 h-12 w-full border px-3.5 text-base transition-colors focus:outline-none"
-            />
-          </div>
-        )}
 
         <SubmitButton label={t.auth.verify} />
 

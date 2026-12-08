@@ -11,7 +11,7 @@
  * the other would be lying.
  */
 export const TERMS_VERSION = "2026-10-28";
-export const PRIVACY_VERSION = "2026-08-21";
+export const PRIVACY_VERSION = "2026-12-08";
 export const RULES_VERSION = "2026-10-28";
 
 /** How long personal data is kept after an account closes. */

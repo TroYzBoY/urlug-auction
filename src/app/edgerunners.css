@@ -12,15 +12,12 @@
     gap: 0.8rem;
     font-style: normal;
   }
-  .house-wordmark::before {
-    content: "";
-    width: 1.2rem;
-    height: 1.35rem;
+  /* The logo (BrandMark). Its deep crimson lower half sits close to the navy
+     ground, so a faint glow in the logo's own pink keeps the diamond's outline
+     legible without changing the artwork. */
+  .house-mark {
     flex-shrink: 0;
-    border: 3px solid var(--color-signal);
-    border-top: 0;
-    border-radius: 0 0 6px 6px;
-    box-shadow: 6px -4px 0 -3px var(--color-vivid);
+    filter: drop-shadow(0 0 0.55rem rgb(224 83 125 / 0.28));
   }
   .house-brand-caption {
     display: block;

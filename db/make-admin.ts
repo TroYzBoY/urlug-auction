@@ -12,10 +12,10 @@
  * bootstrap route: both are doors that stay open long after they were needed,
  * and the second one is reachable from the internet.
  *
- * ⚠ Accounts are identified by PHONE NUMBER. An email is contact information
- * and is never a login credential — nothing in `src/lib/session.ts` or
- * `src/app/actions/auth.ts` reads it. `--email` records one; it does not create
- * a way to sign in.
+ * ⚠ Accounts are identified by PHONE NUMBER. An email is never a login
+ * credential — but it IS where a forgotten password's reset code goes, and the
+ * only place. `--email` records one (lower-cased; one account per address); it
+ * does not create a way to sign in.
  *
  * `--create` makes the account if it does not exist, marks the phone verified
  * (there is no SMS provider on a developer's machine) and sets the password
@@ -43,7 +43,8 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 
 const phone = args.get("phone");
-const email = args.get("email") ?? null;
+/* Lower-cased like every address the app stores — users_email_lower_key. */
+const email = args.get("email")?.trim().toLowerCase() || null;
 const name = args.get("name") ?? "Админ";
 const create = args.get("create") === "true";
 const password = args.get("password");

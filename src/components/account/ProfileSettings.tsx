@@ -3,6 +3,7 @@
 import { useActionState, useId } from "react";
 import { useFormStatus } from "react-dom";
 import {
+  changeEmail,
   changeName,
   changePassword,
   type AccountState,
@@ -12,9 +13,10 @@ import { t } from "@/lib/copy";
 /**
  * What a bidder may change about themselves.
  *
- * Two separate forms rather than one. They have different consequences — a name
- * is cosmetic, a password ends every other session — and a single Save button
- * over both would mean typing a password to correct a typo in a name.
+ * Separate forms rather than one. They have different consequences — a name
+ * is cosmetic, an email decides where a reset code goes, a password ends every
+ * other session — and a single Save button over all of them would mean typing a
+ * password to correct a typo in a name.
  *
  * Neither form carries a user id. The actions read the session; a form field
  * naming the account to change would be an account takeover with extra steps.
@@ -28,15 +30,82 @@ const field =
 export function ProfileSettings({
   name,
   familyName,
+  email,
 }: {
   name: string;
   familyName: string | null;
+  email: string | null;
 }) {
   return (
     <div className="border-line mt-5 grid gap-8 border-t pt-6 lg:grid-cols-2">
       <NameForm name={name} familyName={familyName} />
+      <EmailForm email={email} />
       <PasswordForm />
     </div>
+  );
+}
+
+/**
+ * The address a password-reset code goes to — the only way back into an
+ * account whose password is forgotten. Behind the current password, because
+ * whoever controls this address can reset the account.
+ */
+function EmailForm({ email }: { email: string | null }) {
+  const [state, action] = useActionState<AccountState, FormData>(
+    changeEmail,
+    IDLE,
+  );
+  const emailId = useId();
+  const currentId = useId();
+
+  return (
+    /* Re-keyed after a save so the password box empties — see PasswordForm. */
+    <form key={state.status === "ok" ? "done" : "editing"} action={action}>
+      <label htmlFor={emailId} className="eyebrow">
+        {t.account.email}
+      </label>
+      {email === null && (
+        <p className="border-rust text-rust mt-2 border-l-2 pl-3 text-xs leading-relaxed">
+          {t.account.emailMissing}
+        </p>
+      )}
+
+      <div className="mt-2 flex flex-col gap-3">
+        <input
+          id={emailId}
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          required
+          maxLength={254}
+          defaultValue={email ?? ""}
+          placeholder="name@example.com"
+          className={field}
+        />
+        <div>
+          <label htmlFor={currentId} className="sr-only">
+            {t.account.currentPassword}
+          </label>
+          <input
+            id={currentId}
+            name="current"
+            type="password"
+            autoComplete="current-password"
+            required
+            placeholder={t.account.currentPassword}
+            className={field}
+          />
+        </div>
+      </div>
+
+      <p className="text-muted mt-2 text-xs leading-relaxed">
+        {t.account.emailChangeHint}
+      </p>
+
+      <Submit label={t.account.emailChange} />
+      <Notice state={state} />
+    </form>
   );
 }
 

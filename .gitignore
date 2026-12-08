@@ -55,3 +55,6 @@ score.png
 /playwright-report/
 /blob-report/
 /.playwright/
+
+.vercel
+.env*

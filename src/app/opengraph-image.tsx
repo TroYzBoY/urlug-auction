@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { POINT_MNT, ROUNDS, TOTAL_MINUTES, TOTAL_ROUNDS } from "@/lib/auction";
 import { t } from "@/lib/copy";
@@ -13,6 +15,19 @@ import { t } from "@/lib/copy";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = `${t.brand.name} — ${t.brand.tagline}`;
+
+/*
+ * The logo, read once at module scope — it depends on nothing in the request.
+ * A data URL rather than a path: the renderer has no origin to resolve
+ * `/…` against. The same file BrandMark draws, so the card cannot drift from
+ * the header.
+ */
+const LOGO = `data:image/png;base64,${await readFile(
+  join(process.cwd(), "src/assets/logo-mark.png"),
+  "base64",
+)}`;
+/** The artwork's width over its height (640px tall master). */
+const LOGO_RATIO = 587 / 640;
 
 export default function OpengraphImage() {
   const hours = Math.floor(TOTAL_MINUTES / 60);
@@ -44,15 +59,35 @@ export default function OpengraphImage() {
           background: "linear-gradient(90deg, #47eaff 0%, #8338ff 100%)",
         }}
       />
+      {/* The mark at full size on the empty right half, beside the headline. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders a plain <img> */}
+      <img
+        src={LOGO}
+        alt=""
+        width={Math.round(330 * LOGO_RATIO)}
+        height={330}
+        style={{ position: "absolute", right: 96, top: 150 }}
+      />
+
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <div
           style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 18,
             fontSize: 26,
             fontWeight: 700,
             letterSpacing: "0.22em",
             color: "#f3f5ff",
           }}
         >
+          {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+          <img
+            src={LOGO}
+            alt=""
+            width={Math.round(44 * LOGO_RATIO)}
+            height={44}
+          />
           {t.brand.name.toUpperCase()}
         </div>
         <div

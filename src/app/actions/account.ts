@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { recordDetached } from "@/lib/audit";
 import { LIMITS, consume } from "@/lib/rate-limit";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { findByPhone, setNames, setPassword } from "@/lib/repo/users";
+import { findByPhone, setEmail, setNames, setPassword } from "@/lib/repo/users";
 import {
   clientIpFrom,
   createSession,
@@ -13,6 +13,7 @@ import {
   revokeAllSessions,
 } from "@/lib/session";
 import {
+  emailChangeSchema,
   firstError,
   nameChangeSchema,
   passwordChangeSchema,
@@ -22,8 +23,8 @@ import {
  * ─────────────────────────────────────────────────────────────────────────────
  * THE BIDDER'S OWN ACCOUNT
  *
- * What somebody may change about themselves: their display name, and their
- * password. Not their phone number — that is the account's identity and its
+ * What somebody may change about themselves: their display name, the email a
+ * reset code goes to, and their password. Not their phone number — that is the account's identity and its
  * login credential, and changing it is a support operation with an SMS behind
  * it rather than a form field. Not their paddle either: it appears on every bid
  * they have ever placed.
@@ -84,6 +85,84 @@ export async function changeName(
 
   refresh();
   return { status: "ok", message: "Нэр шинэчлэгдлээ." };
+}
+
+/**
+ * Adds or changes the address a password-reset code goes to.
+ *
+ * Behind the current password, like `changePassword` and for a sharper reason:
+ * whoever controls this address can reset the password, so changing it from an
+ * unattended session would be a slow account takeover.
+ */
+export async function changeEmail(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const user = await currentUser();
+  if (!user) return { status: "error", message: "Нэвтэрнэ үү." };
+
+  const parsed = emailChangeSchema.safeParse({
+    current: formData.get("current"),
+    email: formData.get("email"),
+  });
+  if (!parsed.success) {
+    return { status: "error", message: firstError(parsed.error) };
+  }
+
+  if (parsed.data.email === user.email?.toLowerCase()) {
+    return { status: "ok", message: "И-мэйл өөрчлөгдөөгүй." };
+  }
+
+  const { ip, userAgent } = await context();
+
+  /* The same bucket as the password form: both guess at the same password. */
+  const limited = await consume(`password-change:${user.id}`, LIMITS.login);
+  if (!limited.ok) {
+    return {
+      status: "error",
+      message: `Хэт олон оролдлого. ${Math.ceil(limited.retryAfterSec / 60)} минутын дараа дахин оролдоно уу.`,
+    };
+  }
+
+  const row = await findByPhone(user.phone);
+  if (!row) return { status: "error", message: "Бүртгэл олдсонгүй." };
+
+  if (!(await verifyPassword(row.password_hash, parsed.data.current))) {
+    recordDetached({
+      actorUserId: user.id,
+      action: "user.email_change_failed",
+      ip,
+      userAgent,
+    });
+    return { status: "error", message: "Одоогийн нууц үг буруу байна." };
+  }
+
+  /*
+   * Said plainly, unlike on /register. This form is behind a session and the
+   * account's password, so it is no directory for a stranger — and an owner
+   * told "saved" for an address that went nowhere would find out the day they
+   * needed it.
+   */
+  if (!(await setEmail(user.id, parsed.data.email))) {
+    return {
+      status: "error",
+      message: "Энэ и-мэйл хаяг өөр бүртгэлд ашиглагдаж байна.",
+    };
+  }
+
+  recordDetached({
+    actorUserId: user.id,
+    action: "user.email_changed",
+    targetType: "user",
+    targetId: String(user.id),
+    /* Whether one was set before — not the address, which is in the row. */
+    detail: { hadEmail: user.email !== null },
+    ip,
+    userAgent,
+  });
+
+  refresh();
+  return { status: "ok", message: "И-мэйл хадгалагдлаа." };
 }
 
 export async function changePassword(

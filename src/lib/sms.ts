@@ -3,14 +3,21 @@ import { randomInt } from "node:crypto";
 import { env, IS_PRODUCTION } from "./env";
 import { query, queryOne } from "./db";
 import { hashToken, tokensMatch } from "./password";
+import { EmailDeliveryError, sendEmail } from "./email";
 import { t } from "./copy";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
  * ONE-TIME CODES
  *
- * Phone verification and password reset. Codes are hashed like passwords, are
- * single-use, expire in ten minutes, and die after five wrong guesses.
+ * Phone verification (by SMS) and password reset (by EMAIL only — never by
+ * SMS). Codes are hashed like passwords, are single-use, expire in ten
+ * minutes, and die after five wrong guesses.
+ *
+ * Both kinds live in `otp_codes`, keyed by the account's phone number. A reset
+ * code is keyed by phone too even though it travels by email: the phone is the
+ * account's identity, and keeping one table means one attempt counter and one
+ * expiry rule for both, rather than a second copy to drift.
  *
  * The attempt counter is the important one. Six digits is a million
  * possibilities, which sounds ample until you notice that a rate limit of ten
@@ -67,13 +74,11 @@ function newCode(): string {
 }
 
 /**
- * Issues a code and sends it. Any previous unconsumed code for the same phone
- * and purpose is expired first, so "resend" cannot leave two valid codes.
+ * Stores a fresh code and returns it for delivery. Any previous unconsumed code
+ * for the same phone and purpose is expired first, so "resend" cannot leave two
+ * valid codes.
  */
-export async function issueCode(
-  phone: string,
-  purpose: OtpPurpose,
-): Promise<void> {
+async function storeCode(phone: string, purpose: OtpPurpose): Promise<string> {
   const code = newCode();
 
   await query(
@@ -87,6 +92,18 @@ export async function issueCode(
      VALUES ($1, $2, $3, now() + ($4 || ' minutes')::interval)`,
     [phone, purpose, hashToken(code), String(CODE_TTL_MIN)],
   );
+
+  return code;
+}
+
+/**
+ * Issues a phone-verification code and texts it.
+ *
+ * Verification only. A password-reset code never goes by SMS — that is
+ * `issueResetCode`, by email.
+ */
+export async function issueCode(phone: string): Promise<void> {
+  const code = await storeCode(phone, "verify");
 
   /*
    * A gateway failure is turned into a NAMED error rather than left to
@@ -102,13 +119,36 @@ export async function issueCode(
   try {
     await sendSms(
       phone,
-      purpose === "verify"
-        ? `${t.brand.name} баталгаажуулах код: ${code}. ${CODE_TTL_MIN} минутын дотор хүчинтэй.`
-        : `${t.brand.name} нууц үг сэргээх код: ${code}. ${CODE_TTL_MIN} минутын дотор хүчинтэй.`,
+      `${t.brand.name} баталгаажуулах код: ${code}. ${CODE_TTL_MIN} минутын дотор хүчинтэй.`,
     );
   } catch (cause) {
     /* The message is never logged — it carries the code. Only the reason. */
     throw new SmsDeliveryError(cause);
+  }
+}
+
+/**
+ * Issues a password-reset code and EMAILS it to the account's address.
+ *
+ * `phone` keys the stored code (see the note at the top); `email` is where it
+ * goes, and must be the address on the account — the caller looked the
+ * account up by it. Throws `EmailDeliveryError` from src/lib/email.ts when the
+ * provider refuses, for the caller to log and swallow.
+ */
+export async function issueResetCode(
+  phone: string,
+  email: string,
+): Promise<void> {
+  const code = await storeCode(phone, "reset");
+  try {
+    await sendEmail(
+      email,
+      `${t.brand.name} — ${t.auth.resetEmailSubject}`,
+      t.auth.resetEmailBody(t.brand.name, code, CODE_TTL_MIN),
+    );
+  } catch (cause) {
+    /* As with SMS: the body carries the code, so only the reason travels. */
+    throw new EmailDeliveryError(cause);
   }
 }
 

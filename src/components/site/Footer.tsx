@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "./BrandMark";
 import { t } from "@/lib/copy";
 
 /**
@@ -79,9 +80,13 @@ export function Footer() {
       {/* ── Band 1: the house, and where to go ───────────────────────────── */}
       <div className="reveal gutter grid grid-cols-2 gap-x-8 gap-y-12 py-14 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] md:py-16">
         <div className="col-span-2 max-w-xs md:col-span-1">
-          <p className="house-wordmark text-ink text-base font-bold tracking-[0.22em]">
+          <Link
+            href="/lots"
+            className="house-wordmark text-ink text-base font-bold tracking-[0.22em]"
+          >
+            <BrandMark height={44} />
             {t.brand.name}
-          </p>
+          </Link>
         </div>
 
         {/*

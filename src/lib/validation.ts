@@ -37,6 +37,20 @@ export const phoneSchema = z
       .regex(/^[89]\d{7}$/, "Утасны дугаар 8 оронтой, 8 эсвэл 9-өөр эхэлнэ."),
   );
 
+/*
+ * Email — where a forgotten password is recovered, and nothing else. Stored
+ * lower-cased and trimmed, so "Bat@Gmail.com " and "bat@gmail.com" cannot
+ * become two addresses for one inbox (the database compares lower() as well).
+ * 254 is the longest address SMTP will carry.
+ */
+export const emailSchema = z
+  .string({ message: "И-мэйл хаягаа бичнэ үү." })
+  .trim()
+  .toLowerCase()
+  .min(1, "И-мэйл хаягаа бичнэ үү.")
+  .max(254, "И-мэйл хаяг хэт урт байна.")
+  .pipe(z.email("И-мэйл хаяг буруу байна."));
+
 export const passwordSchema = z
   .string()
   .min(8, "Нууц үг дор хаяж 8 тэмдэгт байна.")
@@ -88,12 +102,17 @@ export const registerSchema = z
     familyName: familyNameSchema,
     name: nameSchema,
     phone: phoneSchema,
+    /*
+     * Required: a forgotten password is recovered by email and only by email,
+     * so an account without one could never get back in.
+     */
+    email: emailSchema,
     password: passwordSchema,
     /*
      * Checked on the server, not only in the browser. The confirmation exists
      * to catch a typo in a field nobody can read back, and a typo that reaches
      * the database is an account whose owner cannot sign in to it — recoverable
-     * only through the SMS reset, which costs a message and a support request.
+     * only through the email reset, and a support request if that fails.
      *
      * Not `passwordSchema`: the length rule belongs to the password itself, and
      * applying it twice reports "at least 8 characters" against the second box
@@ -123,14 +142,26 @@ export const otpSchema = z.object({
     .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой."),
 });
 
-export const resetSchema = z.object({
-  phone: phoneSchema,
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой."),
-  password: passwordSchema,
-});
+/*
+ * Password reset — by email only. The request names an address; the code
+ * that goes to it is redeemed with the same address and a new password.
+ */
+export const resetRequestSchema = z.object({ email: emailSchema });
+
+export const resetSchema = z
+  .object({
+    email: emailSchema,
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой."),
+    password: passwordSchema,
+    passwordConfirm: z.string(),
+  })
+  .refine((v) => v.password === v.passwordConfirm, {
+    message: "Нууц үг хоёулаа таарахгүй байна.",
+    path: ["passwordConfirm"],
+  });
 
 /*
  * A bid. `points` is bounded above as well as below — Number.MAX_SAFE_INTEGER
@@ -182,6 +213,20 @@ export const passwordChangeSchema = z
     message: "Шинэ нууц үг хуучинтайгаа ижил байна.",
     path: ["password"],
   });
+
+/**
+ * Adding or changing the reset address.
+ *
+ * The current password is required, for a sharper version of the reason it is
+ * required to change the password: whoever controls this address can reset
+ * the password. Without the check, a minute at somebody's unlocked machine
+ * would be enough to point their recovery at your own inbox and take the
+ * account later.
+ */
+export const emailChangeSchema = z.object({
+  current: z.string().min(1, "Одоогийн нууц үгээ оруулна уу.").max(200),
+  email: emailSchema,
+});
 
 export const contactSchema = z.object({
   name: nameSchema,

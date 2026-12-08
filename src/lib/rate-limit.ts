@@ -39,7 +39,10 @@ export const LIMITS = {
   /* SMS costs money to send; this limit is a bill as much as a defence. */
   otpSend: { max: 4, windowSec: 3600 },
   otpVerify: { max: 10, windowSec: 900 },
+  /* Per address: how many reset emails one inbox can be sent. */
   passwordReset: { max: 5, windowSec: 3600 },
+  /* Per IP, wider — one mobile carrier address can be a whole district. */
+  passwordResetIp: { max: 20, windowSec: 3600 },
   /* Opening a top-up costs nothing, but a flood of pending rows is still
      noise in the one table an accountant will read. */
   topup: { max: 10, windowSec: 3600 },

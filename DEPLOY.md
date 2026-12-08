@@ -30,6 +30,7 @@ survive without:
 DATABASE_URL                 required
 NEXT_PUBLIC_SITE_URL         absolute URLs in metadata, robots, sitemap
 SMS_API_URL                  required in production — boot fails without it
+SMTP_*                       password reset is by email only — boots with a warning without it
 NEXT_PUBLIC_ROUND_TIME_SCALE must be 1 — the build throws otherwise
 QPAY_*                       required to take money
 ENABLE_HSTS=1                only once the domain and every subdomain are HTTPS

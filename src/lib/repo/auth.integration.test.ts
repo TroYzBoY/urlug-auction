@@ -17,6 +17,13 @@ import { REGISTRATION_CONSENTS } from "../legal";
 
 const url = testDatabaseUrl();
 process.env.DATABASE_URL = url;
+/*
+ * testDatabaseUrl() loads .env.local, which on a configured machine names a
+ * real SMS gateway and a real SMTP server. These tests read codes from the dev
+ * log paths and must never text or mail anybody.
+ */
+delete process.env.SMS_API_URL;
+delete process.env.SMTP_HOST;
 
 let users: typeof import("./users");
 let sms: typeof import("../sms");
@@ -43,11 +50,12 @@ beforeEach(async () => {
   await resetDatabase(url);
 });
 
-function newUser(phone = "99110001") {
+function newUser(phone = "99110001", email: string | null = null) {
   return {
     familyName: "Мөнхболд",
     name: "Батбаяр",
     phone,
+    email,
     passwordHash: "argon2-placeholder",
     // Comfortably over 18, and fixed rather than computed from `now` so the
     // fixture does not quietly become an under-age one in eighteen years.
@@ -75,6 +83,27 @@ describe("registration", () => {
 
     expect(second.ok).toBe(false);
     if (!second.ok) expect(second.reason).toBe("phone-taken");
+  });
+
+  /*
+   * One account per address, case-insensitively: a reset request names only
+   * an email, so two accounts sharing one would leave the code's account
+   * ambiguous. Checked against the index, with a capital the app would have
+   * lower-cased, to prove the database holds the rule on its own.
+   */
+  it("refuses an email that is already registered, whatever its case", async () => {
+    await users.createUser(newUser("99110001", "bat@example.com"));
+    const second = await users.createUser(newUser("99110002", "Bat@Example.com"));
+
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.reason).toBe("email-taken");
+  });
+
+  it("lets any number of accounts have no email", async () => {
+    // Desk-made and older accounts: NULL is not a shared address.
+    const a = await users.createUser(newUser("99110001"));
+    const b = await users.createUser(newUser("99110002"));
+    expect(a.ok && b.ok).toBe(true);
   });
 
   it("survives concurrent registrations without a paddle collision", async () => {
@@ -162,19 +191,37 @@ describe("one-time codes", () => {
    * the wrong reason.
    */
   async function issueAndCapture(phone: string, purpose: "verify" | "reset") {
+    return (await issueAndLog(phone, purpose)).code;
+  }
+
+  /*
+   * A verify code is texted to the phone; a reset code is EMAILED to the
+   * account's address and never texted. Both dev paths print to the log, each
+   * with its own prefix, which is how the test tells them apart.
+   */
+  async function issueAndLog(phone: string, purpose: "verify" | "reset") {
     const spy = vi.spyOn(console, "info").mockImplementation(() => {});
     try {
-      await sms.issueCode(phone, purpose);
+      if (purpose === "verify") await sms.issueCode(phone);
+      else await sms.issueResetCode(phone, "bat@example.com");
       const logged = spy.mock.calls.flat().join(" ");
       const code = /код:\s*(\d{6})/.exec(logged)?.[1];
       if (!code) {
-        throw new Error(`No code found in the dev SMS log. Logged: ${logged}`);
+        throw new Error(`No code found in the dev log. Logged: ${logged}`);
       }
-      return code;
+      return { code, logged };
     } finally {
       spy.mockRestore();
     }
   }
+
+  it("sends a reset code by email and never by SMS", async () => {
+    const { code, logged } = await issueAndLog("99110001", "reset");
+
+    expect(logged).toContain("[email:dev] → bat@example.com");
+    expect(logged).not.toContain("[sms:dev]");
+    expect(await sms.verifyCode("99110001", "reset", code)).toBe("ok");
+  });
 
   it("captures a code that is not merely the phone number", async () => {
     /*
@@ -254,6 +301,27 @@ describe("verification and reset", () => {
     await users.markPhoneVerified("99110001");
     user = await users.findByPhone("99110001");
     expect(user!.phone_verified_at).not.toBeNull();
+  });
+
+  it("finds an account by its email, whatever case it is typed in", async () => {
+    await users.createUser(newUser("99110001", "bat@example.com"));
+
+    const found = await users.findByEmail("BAT@example.com");
+    expect(found?.phone).toBe("99110001");
+    expect(await users.findByEmail("nobody@example.com")).toBeNull();
+  });
+
+  it("sets an email, and refuses one another account already has", async () => {
+    const a = await users.createUser(newUser("99110001", "bat@example.com"));
+    const b = await users.createUser(newUser("99110002"));
+    if (!a.ok || !b.ok) throw new Error("setup failed");
+
+    expect(await users.setEmail(b.userId, "Bat@Example.com")).toBe(false);
+    expect(await users.setEmail(b.userId, "dorj@example.com")).toBe(true);
+    // Re-saving one's own address is not a conflict with oneself.
+    expect(await users.setEmail(a.userId, "bat@example.com")).toBe(true);
+
+    expect((await users.findByEmail("dorj@example.com"))?.phone).toBe("99110002");
   });
 
   it("changes a password", async () => {

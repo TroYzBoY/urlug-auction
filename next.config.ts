@@ -103,7 +103,11 @@ const nextConfig: NextConfig = {
    * `@node-rs/argon2` is already externalised by Next.js's own list, but naming
    * it costs nothing and documents the requirement.
    */
-  serverExternalPackages: ["pg", "@node-rs/argon2"],
+  /*
+   * `nodemailer` opens raw SMTP sockets (net/tls) for the password-reset mail
+   * in src/lib/email.ts; left to Node rather than bundled, like `pg`.
+   */
+  serverExternalPackages: ["pg", "@node-rs/argon2", "nodemailer"],
 };
 
 export default nextConfig;

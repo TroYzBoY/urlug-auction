@@ -73,8 +73,8 @@ export default async function ProfilePage() {
         />
       </div>
 
-      {/* Identity — read-only, three short facts. */}
-      <dl className="border-line mt-8 grid grid-cols-2 gap-6 border-t pt-6 md:grid-cols-3">
+      {/* Identity — read-only, four short facts. */}
+      <dl className="border-line mt-8 grid grid-cols-2 gap-6 border-t pt-6 md:grid-cols-4">
         <div>
           <dt className="eyebrow">{t.account.name}</dt>
           <dd className="text-ink mt-1.5 text-sm">{user.name}</dd>
@@ -83,6 +83,16 @@ export default async function ProfilePage() {
           <dt className="eyebrow">{t.account.phone}</dt>
           <dd data-numerals className="text-ink mt-1.5 text-sm">
             {user.phone}
+          </dd>
+        </div>
+        {/* The reset address; flagged when missing, because without it a
+            forgotten password is a locked account. */}
+        <div className="min-w-0">
+          <dt className="eyebrow">{t.account.email}</dt>
+          <dd
+            className={`mt-1.5 truncate text-sm ${user.email ? "text-ink" : "text-rust"}`}
+          >
+            {user.email ?? t.account.emailNone}
           </dd>
         </div>
         <div>
@@ -99,7 +109,11 @@ export default async function ProfilePage() {
         isEmpty={false}
         note={t.account.settingsLede}
       >
-        <ProfileSettings name={user.name} familyName={user.familyName} />
+        <ProfileSettings
+          name={user.name}
+          familyName={user.familyName}
+          email={user.email}
+        />
       </Panel>
 
       {/*

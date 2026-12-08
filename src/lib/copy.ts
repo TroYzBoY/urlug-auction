@@ -33,16 +33,17 @@ export const t = {
    * Left in Latin caps against a page of Cyrillic on purpose: it reads as a
    * mark rather than as a word, which is what a wordmark wants.
    *
-   * Renaming the house is these three lines and nothing else. Everything that
-   * shows the name — page titles, the favicon, the share card, every SMS —
-   * reads `brand.name` from here. That was ALMOST true before this rename: a
+   * Renaming the house is these two lines and nothing else. Everything that
+   * shows the name — page titles, the share card, every SMS — reads
+   * `brand.name` from here. The logo is an image (src/assets/logo-mark.png,
+   * drawn by BrandMark) and the tab icons are cut from it, so they do not
+   * change with the name. That was ALMOST true before this rename: a
    * handful of SMS bodies and one legal sentence had "URLUG" typed into them,
    * and they were the only things the rename did not reach. They interpolate
-   * now, so the next rename really is three lines.
+   * now, so the next rename really is two lines.
    */
   brand: {
     name: "URLUG",
-    mark: "U",
     tagline: "Дуудлага худалдааны танхим",
   },
 
@@ -325,11 +326,39 @@ export const t = {
     resend: "Кодыг дахин илгээх",
     working: "Түр хүлээнэ үү…",
 
+    /* ── Email: the one channel a forgotten password is recovered through ── */
+    email: "И-мэйл",
+    emailHint: "Нууц үгээ мартвал сэргээх код зөвхөн энэ хаяг руу очно.",
+
     forgotTitle: "Нууц үг сэргээх",
     forgotLede:
-      "Бүртгэлтэй утасны дугаараа оруулна уу. Хэрэв тухайн дугаар бүртгэлтэй бол сэргээх код илгээнэ.",
+      "Бүртгэлтэй и-мэйл хаягаа оруулна уу. Тухайн хаяг бүртгэлтэй бол нууц үг сэргээх код илгээнэ.",
+    /* Accounts from before email was asked for have none on file. */
+    forgotNoEmail:
+      "Бүртгэлдээ и-мэйл нэмээгүй бол нэвтэрч чадах үедээ «Профайл» хэсгээс нэмнэ үү. Одоо нэвтэрч чадахгүй бол бидэнтэй холбогдоно уу.",
+    /* The address is echoed back for the same reason the phone is: a typo is
+       the usual reason nothing arrives. And spam folders eat these. */
+    resetSent: (email: string) =>
+      `${email} хаяг руу 6 оронтой код илгээлээ. Код 10 минут хүчинтэй. Ирэхгүй бол «Спам» хавтсаа шалгана уу.`,
     newPassword: "Шинэ нууц үг",
+    newPasswordConfirm: "Шинэ нууц үгээ давтах",
+    resetSubmit: "Нууц үг солих",
     sendCode: "Код илгээх",
+    otherEmail: "Өөр хаяг оруулах",
+
+    /* The email itself. Plain text: it carries one number, and a styled
+       message is one more thing for a spam filter to dislike. */
+    resetEmailSubject: "нууц үг сэргээх код",
+    resetEmailBody: (brand: string, code: string, minutes: number) =>
+      [
+        "Сайн байна уу,",
+        "",
+        `${brand} нууц үг сэргээх код: ${code}`,
+        "",
+        `Код ${minutes} минутын дотор хүчинтэй. Кодыг хэнд ч бүү хэлээрэй — ${brand}-ийн ажилтан үүнийг хэзээ ч асуухгүй.`,
+        "",
+        "Та энэ хүсэлтийг илгээгээгүй бол энэ захидлыг үл тоомсорлоно уу. Нууц үг тань өөрчлөгдөхгүй.",
+      ].join("\n"),
   },
 
   lots: {
@@ -532,7 +561,7 @@ export const t = {
   privacy: {
     eyebrow: "Эрх зүй",
     title: "Нууцлалын бодлого",
-    lede: "Бид ямар мэдээлэл цуглуулж, юунд ашиглаж, хэр удаан хадгалдаг, мөн та ямар эрхтэй болохыг энд тайлбарлав.",
+    lede: "Бид ямар мэдээлэл цуглуулж, юунд ашиглаж, хэнтэй хуваалцаж, хэрхэн хамгаалж, хэр удаан хадгалдаг, мөн та ямар эрхтэй болохыг энд тайлбарлав.",
   },
 
   account: {
@@ -589,7 +618,7 @@ export const t = {
     notificationsNew: "шинэ",
 
     settings: "Тохиргоо",
-    settingsLede: "Нэр, нууц үгээ өөрчлөх.",
+    settingsLede: "Нэр, и-мэйл, нууц үгээ өөрчлөх.",
     displayName: "Харагдах нэр",
     displayNameHint:
       "Дуудлага худалдааны танхимд таныг паддлын дугаараар харуулна — нэр тань бусад оролцогчид харагдахгүй.",
@@ -601,6 +630,16 @@ export const t = {
     newPassword: "Шинэ нууц үг",
     newPasswordConfirm: "Шинэ нууц үгээ давтах",
     saving: "Хадгалж байна…",
+
+    /* The reset address. Changing it needs the password: whoever holds this
+       inbox can reset the account. */
+    email: "И-мэйл",
+    emailNone: "Нэмээгүй",
+    emailChange: "И-мэйл хадгалах",
+    emailChangeHint:
+      "Нууц үгээ мартвал сэргээх код зөвхөн энэ хаяг руу очно. Өөрчлөхөд одоогийн нууц үг шаардлагатай.",
+    emailMissing:
+      "Танд и-мэйл бүртгэгдээгүй байна. Нууц үгээ мартвал сэргээх боломжгүй — доор нэмнэ үү.",
 
     settlements: "Төлбөр хүлээгдэж буй",
     settlementsEmpty: "Төлөх зүйл алга.",

@@ -5,7 +5,7 @@ import "./globals.css";
 import { Backdrop } from "@/components/site/Backdrop";
 import { MotionProvider } from "@/components/site/MotionProvider";
 import { t } from "@/lib/copy";
-import { SITE_URL } from "@/lib/site";
+import { SITE_URL, absoluteUrl } from "@/lib/site";
 import {
   ANALYTICS_DOMAIN,
   ANALYTICS_SRC,
@@ -85,6 +85,20 @@ export const viewport: Viewport = {
  */
 const BEFORE_PAINT = `(function(){try{document.documentElement.classList.add("js")}catch(e){}})()`;
 
+/*
+ * Who runs the site, for search engines: the logo a results page shows beside
+ * the house's name comes from here, not from the favicon. The white-ground
+ * cut, because that is how search results show it. `<` is escaped so no
+ * string in it can close the script element.
+ */
+const ORGANIZATION_LD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: t.brand.name,
+  url: SITE_URL,
+  logo: absoluteUrl("/brand/icon-512.png"),
+}).replace(/</g, "\\u003c");
+
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   /*
    * The CSP nonce, minted per request in src/proxy.ts. Next.js nonces its own
@@ -106,6 +120,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }}
+        />
+        <script
+          type="application/ld+json"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: ORGANIZATION_LD }}
         />
       </head>
       <body className="min-h-dvh antialiased">

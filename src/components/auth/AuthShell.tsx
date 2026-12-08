@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/site/BrandMark";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { t } from "@/lib/copy";
 
@@ -32,7 +33,10 @@ export function AuthShell({
         className="gutter flex min-h-dvh flex-col justify-center pt-28 pb-16 md:pt-36"
       >
         <div className="auth-panel mx-auto w-full max-w-md">
-          <p className="catalogue-label eyebrow">{t.brand.name}</p>
+          <div className="flex items-center gap-3">
+            <BrandMark height={36} />
+            <p className="catalogue-label eyebrow">{t.brand.name}</p>
+          </div>
 
           <h1 className="display text-ink mt-4 text-[clamp(2rem,7vw,3rem)] leading-[1.02] tracking-[-0.035em]">
             {title}

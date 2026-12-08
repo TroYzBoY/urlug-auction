@@ -71,6 +71,9 @@ CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions (expires_at);
 -- ── One-time codes (phone verification, password reset) ──────────────────────
 -- Hashed like passwords. `attempts` is what stops a six-digit code from being
 -- guessed: five tries and the code is dead, regardless of rate limits.
+--
+-- Keyed by the account's phone for both purposes, but only `verify` codes go
+-- by SMS. A `reset` code is emailed to `users.email` — see src/lib/sms.ts.
 
 CREATE TABLE IF NOT EXISTS otp_codes (
   id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -604,12 +607,27 @@ ALTER TABLE lot_images ADD COLUMN IF NOT EXISTS credit TEXT;
 -- what the bid feed shows.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS family_name TEXT;
 
--- Contact email. NOT a login credential — accounts are identified and
--- authenticated by phone number, and nothing in the auth path reads this. It
--- exists so admin accounts can be reached by mail and so an operator can
--- recognise an account they created.
+-- Email. NOT a login credential — accounts are identified and signed in to by
+-- phone number. It is where a forgotten password is recovered: the reset code
+-- goes to this address and nowhere else (never by SMS). Asked for at
+-- registration; older accounts add it on /profile.
+--
+-- Nullable, because accounts that predate it, and accounts an admin opens at
+-- the desk, may have none — and such an account cannot reset its password
+-- until one is added.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 CREATE INDEX IF NOT EXISTS users_email_idx ON users (email) WHERE email IS NOT NULL;
+
+-- One account per address, compared case-insensitively. A reset request names
+-- only an email, so two accounts sharing one would leave the code's account
+-- ambiguous. The application stores it lower-cased; `lower()` here holds the
+-- rule for rows written before that, or by hand.
+--
+-- ⚠ Fails to apply if two existing rows already share an address. Find them
+-- first: SELECT lower(email), count(*) FROM users WHERE email IS NOT NULL
+--        GROUP BY 1 HAVING count(*) > 1;
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key
+  ON users (lower(email)) WHERE email IS NOT NULL;
 
 -- ── Uploaded photographs ─────────────────────────────────────────────────────
 --

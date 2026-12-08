@@ -18,13 +18,30 @@ export interface UserRow {
   status: "active" | "suspended" | "closed";
   role: "bidder" | "admin";
   phone_verified_at: Date | null;
+  /** Where a password-reset code goes. Null on older and desk-made accounts. */
+  email: string | null;
 }
+
+const USER_COLUMNS =
+  "id, name, phone, paddle, password_hash, status, role, phone_verified_at, email";
 
 export function findByPhone(phone: string): Promise<UserRow | null> {
   return queryOne<UserRow>(
-    `SELECT id, name, phone, paddle, password_hash, status, role, phone_verified_at
-       FROM users WHERE phone = $1`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE phone = $1`,
     [phone],
+  );
+}
+
+/**
+ * The account an address belongs to — for the password reset, which names
+ * nothing else. Case-insensitive, matching `users_email_lower_key`, so an
+ * address typed with a capital still finds an account stored without one.
+ */
+export function findByEmail(email: string): Promise<UserRow | null> {
+  return queryOne<UserRow>(
+    `SELECT ${USER_COLUMNS} FROM users
+      WHERE email IS NOT NULL AND lower(email) = lower($1)`,
+    [email],
   );
 }
 
@@ -52,6 +69,12 @@ export interface CreateUserArgs {
   /** Given name (нэр) — what the bid feed and the room show. */
   name: string;
   phone: string;
+  /**
+   * Lower-cased, where the password-reset code goes. Required on /register;
+   * optional for an account an admin opens at the desk, whose owner can add
+   * one on /profile later.
+   */
+  email?: string | null;
   passwordHash: string;
   /** ISO yyyy-mm-dd. Validated as 18+ before it reaches here. */
   dateOfBirth: string;
@@ -75,7 +98,7 @@ export interface CreateUserArgs {
 
 export type CreateUserResult =
   | { ok: true; userId: number; paddle: string }
-  | { ok: false; reason: "phone-taken" };
+  | { ok: false; reason: "phone-taken" | "email-taken" };
 
 export async function createUser(
   args: CreateUserArgs,
@@ -93,28 +116,30 @@ export async function createUser(
      * lands or declines, leaving the transaction usable either way, and a
      * decline is retried with a fresh label.
      *
-     * The conflict may be on `phone` rather than `paddle`, and DO NOTHING
-     * cannot say which. So a decline re-checks the phone: found means the
-     * number is taken, absent means it was a paddle collision worth retrying.
+     * The conflict may be on `phone` or `email` rather than `paddle`, and DO
+     * NOTHING cannot say which. So a decline re-checks both: found means that
+     * one is taken, absent means it was a paddle collision worth retrying.
      */
     let userId: number | null = null;
     let paddle = "";
+    const email = args.email ?? null;
 
     for (let attempt = 0; attempt < 12 && userId === null; attempt++) {
       paddle = candidatePaddle(attempt);
 
       const inserted = await client.query<{ id: number }>(
-        `INSERT INTO users (name, family_name, phone, password_hash, paddle,
+        `INSERT INTO users (name, family_name, phone, email, password_hash, paddle,
                             date_of_birth, terms_version, terms_accepted_at,
                             phone_verified_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now(),
-                 CASE WHEN $8::boolean THEN now() END)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(),
+                 CASE WHEN $9::boolean THEN now() END)
          ON CONFLICT DO NOTHING
          RETURNING id`,
         [
           args.name,
           args.familyName,
           args.phone,
+          email,
           args.passwordHash,
           paddle,
           args.dateOfBirth,
@@ -134,6 +159,15 @@ export async function createUser(
       );
       if (phoneTaken.rowCount === 1)
         return { ok: false, reason: "phone-taken" };
+
+      if (email !== null) {
+        const emailTaken = await client.query(
+          "SELECT 1 FROM users WHERE email IS NOT NULL AND lower(email) = lower($1)",
+          [email],
+        );
+        if (emailTaken.rowCount === 1)
+          return { ok: false, reason: "email-taken" };
+      }
     }
 
     if (userId === null) {
@@ -200,6 +234,34 @@ export async function setNames(
     "UPDATE users SET family_name = $2, name = $3, updated_at = now() WHERE id = $1",
     [userId, familyName, name],
   );
+}
+
+/**
+ * Sets the address a reset code goes to.
+ *
+ * `false` when another account already has it. The NOT EXISTS answers the
+ * ordinary case in the same statement; two accounts racing for one address
+ * get past it together, and `users_email_lower_key` refuses the second.
+ */
+export async function setEmail(
+  userId: number,
+  email: string,
+): Promise<boolean> {
+  const updated = await query<{ id: number }>(
+    `UPDATE users SET email = $2, updated_at = now()
+      WHERE id = $1
+        AND NOT EXISTS (
+          SELECT 1 FROM users
+           WHERE id <> $1 AND email IS NOT NULL AND lower(email) = lower($2)
+        )
+      RETURNING id`,
+    [userId, email],
+  ).catch((err: { code?: string }) => {
+    /* 23505: the unique index caught a race the NOT EXISTS could not see. */
+    if (err.code === "23505") return [];
+    throw err;
+  });
+  return updated.length === 1;
 }
 
 export async function setPassword(

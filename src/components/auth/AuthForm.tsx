@@ -44,6 +44,7 @@ export function AuthForm({
   const nameId = useId();
   const familyNameId = useId();
   const phoneId = useId();
+  const emailId = useId();
   const passwordId = useId();
   const confirmId = useId();
   const dobId = useId();
@@ -56,7 +57,7 @@ export function AuthForm({
    * manager from re-submitting the credentials when the code is entered.
    */
   if (state.status === "code-sent") {
-    return <OtpForm phone={state.phone} purpose="verify" />;
+    return <OtpForm phone={state.phone} />;
   }
 
   return (
@@ -102,6 +103,27 @@ export function AuthForm({
           placeholder="9911 2233"
           required
         />
+
+        {/*
+          Required at sign-up: a forgotten password is recovered by email and
+          only by email, so an account without one could never get back in.
+        */}
+        {isRegister && (
+          <div>
+            <Field
+              id={emailId}
+              name="email"
+              label={t.auth.email}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              maxLength={254}
+              required
+            />
+            <p className="text-muted mt-1.5 text-xs">{t.auth.emailHint}</p>
+          </div>
+        )}
 
         {/* Password + its visibility toggle. The button is inside the field box
             so the tap target sits where the eye icon appears. */}

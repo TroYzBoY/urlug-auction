@@ -19,9 +19,18 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#080b16",
     theme_color: "#080b16",
     lang: "mn",
+    /* Cut from the logo on the white it was drawn on — a launcher puts these
+       on wallpapers of any colour. The maskable one keeps the mark inside the
+       circle Android may crop it to. */
     icons: [
-      { src: "/icon", sizes: "32x32", type: "image/png" },
-      { src: "/apple-icon", sizes: "180x180", type: "image/png" },
+      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png" },
+      {
+        src: "/brand/icon-maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
     ],
   };
 }

@@ -99,13 +99,17 @@ to match. Never put the two in different regions.
    | `NEXT_PUBLIC_ROUND_TIME_SCALE` | `1` |
    | `CRON_SECRET` | `node -e "console.log(crypto.randomBytes(32).toString('hex'))"` |
    | `SMS_API_URL`, `SMS_API_KEY`, `SMS_SENDER` | your gateway |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | password reset — the code goes **by email only** (`.env.example` has Gmail and Resend examples) |
    | `QPAY_API_URL`, `QPAY_USERNAME`, `QPAY_PASSWORD`, `QPAY_INVOICE_CODE`, `QPAY_CALLBACK_SECRET` | to take money |
 
    - The server **refuses to boot** without `SMS_API_URL`, or without
      `CRON_SECRET` on Vercel.
    - **No gateway yet?** `ALLOW_UNVERIFIED_SIGNUP=1` boots without
      `SMS_API_URL`. Registration skips the code, and **no text is sent at
-     all**: winners are not told, and a forgotten password cannot be reset.
+     all**: winners are not told. (Password reset is unaffected — it goes by
+     email.)
+   - **No `SMTP_HOST`?** The server boots with a warning, and nobody who
+     forgets a password can get back in.
      Anyone can also register on a number they do not own. Remove it once a
      gateway works, and before real money.
    - **Never** set `DEV_SKIP_OTP`. Set `ENABLE_HSTS=1` only once the final

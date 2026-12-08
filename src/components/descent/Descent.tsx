@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 import Link from "next/link";
+import { BrandMark } from "@/components/site/BrandMark";
 import { t } from "@/lib/copy";
 import { Shaft } from "./Shaft";
 import { Decode } from "./Decode";
@@ -199,7 +200,10 @@ export function Descent() {
           link below, so `.float a` gives it the right opacity, hover glow and
           no underline. */}
       <div className={`${s.float} ${s.mark}`}>
-        <Link href="/lots">{t.brand.name}</Link>
+        <Link href="/lots">
+          <BrandMark height={22} eager />
+          {t.brand.name}
+        </Link>
       </div>
       <div className={`${s.float} ${s.jump}`}>
         <Link href="/lots">{t.nav.lots}</Link>
@@ -221,6 +225,8 @@ export function Descent() {
               <span><Decode text={t.home.slateEdition} scene={0} /></span>
               <span><Decode text={t.home.slateYear} scene={0} /></span>
             </div>
+            {/* The logo over the name: the one full-size lockup on the site. */}
+            <BrandMark height={112} eager className={s.heroMark} />
             <h1 className={`${s.wordmark} ${s.glitch}`}>
               <Split text={t.brand.name} />
             </h1>
