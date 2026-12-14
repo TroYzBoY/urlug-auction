@@ -386,7 +386,7 @@ export const lotControlSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(4, "Шалтгааныг бичнэ үү — аудитын бүртгэлд үлдэнэ.")
+    .min(4, "Шалтгааныг бичнэ үү.")
     .max(500),
 });
 
@@ -403,7 +403,7 @@ export const designateSchema = z
     note: z.string().trim().max(500).optional(),
   })
   .refine((v) => v.winnerUserId === null || (v.note?.length ?? 0) >= 4, {
-    message: "Тайлбар бичнэ үү — аудитын бүртгэлд үлдэнэ.",
+    message: "Тайлбар бичнэ үү.",
     path: ["note"],
   });
 
@@ -418,7 +418,7 @@ export const userStatusSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(4, "Шалтгааныг бичнэ үү — аудитын бүртгэлд үлдэнэ.")
+    .min(4, "Шалтгааныг бичнэ үү.")
     .max(500),
 });
 
@@ -428,7 +428,7 @@ export const userRoleSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(4, "Шалтгааныг бичнэ үү — аудитын бүртгэлд үлдэнэ.")
+    .min(4, "Шалтгааныг бичнэ үү.")
     .max(500),
 });
 

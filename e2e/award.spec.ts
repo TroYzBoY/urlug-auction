@@ -181,7 +181,7 @@ test("an admin chooses an Instant winner while the lot runs, and it is announced
     const chosen = picker.locator("option").filter({ hasText: "Т-292" });
     await picker.selectOption((await chosen.getAttribute("value"))!);
     await page
-      .getByPlaceholder("Тайлбар (аудитад үлдэнэ)")
+      .getByPlaceholder("Тайлбар", { exact: true })
       .fill("Браузерын шалгалт — Instant");
     await page
       .getByRole("button", { name: "Instant ялагчаар сонгох", exact: true })

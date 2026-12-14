@@ -15,7 +15,7 @@ import { BidPanel } from "./BidPanel";
 import { DecisionPanel } from "./DecisionPanel";
 import { LotDetails } from "./LotDetails";
 import { RoundTimer } from "./RoundTimer";
-import { WinBurst, buzz } from "./RoomEffects";
+import { WinnerReveal, buzz } from "./RoomEffects";
 import { useAuctionRoom } from "./useAuctionRoom";
 import { useFocusMode } from "./useFocusMode";
 
@@ -162,22 +162,39 @@ export function AuctionRoom({
   /*
    * The room's signals (RoomEffects). All of them key off a CHANGE seen on
    * this screen, never off the state a page loaded into: opening a lot you
-   * already won, or one already past its first bid, does not burst, flash or
+   * already won, or one already past its first bid, does not reveal, flash or
    * buzz.
    *
-   *   flash  a light behind the count whenever it moves
-   *   burst  neon sparks when the lot goes to this presser
-   *   buzz   a double pulse when somebody presses after them, and a longer
-   *          one when they win — on phones that have a vibrator
+   *   flash   a light behind the count whenever it moves
+   *   reveal  the winner's name in the middle of the screen, with small
+   *           sparks, for five seconds once the lot closes — for everyone in
+   *           the room, not only the winner
+   *   buzz    a double pulse when somebody presses after them, and a longer
+   *           one when they win — on phones that have a vibrator
    *
    * A press the server rejects rolls the lead back too, and that is not being
    * overtaken, so it does not buzz: the rejection message is the feedback.
    */
   const [initialPts] = useState(state.currentPts);
   const [initialOutcome] = useState(state.outcome);
-  const youWon = state.outcome === "sold" && isYourLead;
-  const showBurst = youWon && initialOutcome !== "sold";
+  const justSold = state.outcome === "sold" && initialOutcome !== "sold";
+  const youJustWon = justSold && isYourLead;
   const wasLeading = useRef(isYourLead);
+
+  /*
+   * The reveal opens the moment the last clock reaches zero here — "Ялагч",
+   * the name to follow — and the server's result fills the name in. Only once
+   * somebody has pressed: a lot nobody pressed has no winner to wait for.
+   *
+   * The name is the server's and nobody else's. Until it lands the reveal
+   * names nobody, because who pressed last is not always who takes the lot.
+   * A press landing in the final instant reopens the lot, and the reveal
+   * closes again with `closing`. Shown once; it does not come back.
+   */
+  const [revealDone, setRevealDone] = useState(false);
+  const endReveal = useCallback(() => setRevealDone(true), []);
+  const revealing =
+    !revealDone && (justSold || (closing && state.leader !== null));
 
   useEffect(() => {
     if (
@@ -192,8 +209,8 @@ export function AuctionRoom({
   }, [isYourLead, state.outcome, rejection]);
 
   useEffect(() => {
-    if (showBurst) buzz([120, 60, 120, 60, 260]);
-  }, [showBurst]);
+    if (youJustWon) buzz([120, 60, 120, 60, 260]);
+  }, [youJustWon]);
   const roundTotalMs = (spec.durationMin * 60_000) / ROUND_TIME_SCALE;
 
   return (
@@ -472,7 +489,10 @@ export function AuctionRoom({
               </div>
 
               <div className="min-w-0 text-right">
-                <p className="eyebrow">{t.room.leader}</p>
+                {/* Once sold this is the winner, whoever pressed last. */}
+                <p className="eyebrow">
+                  {state.outcome === "sold" ? t.room.winner : t.room.leader}
+                </p>
                 <p
                   data-numerals
                   className={`truncate font-medium ${
@@ -547,7 +567,13 @@ export function AuctionRoom({
         </div>
       </main>
 
-      {showBurst && <WinBurst />}
+      {revealing && (
+        <WinnerReveal
+          name={justSold ? (leaderName ?? state.leader) : null}
+          isYou={youJustWon}
+          onDone={endReveal}
+        />
+      )}
     </div>
   );
 }

@@ -9,13 +9,7 @@ import {
   UserControls,
 } from "@/components/admin/AdminForms";
 import { OUTCOME_LABEL } from "@/components/admin/outcome";
-import {
-  contactMessages,
-  lots,
-  recentAudit,
-  stats,
-  users,
-} from "@/lib/repo/admin";
+import { contactMessages, lots, stats, users } from "@/lib/repo/admin";
 import { reconcileBalances } from "@/lib/repo/users";
 import { requireAdmin } from "@/lib/session";
 import { groupNumber, lotDate, pts } from "@/lib/format";
@@ -34,12 +28,11 @@ export default async function AdminPage() {
    */
   const admin = await requireAdmin();
 
-  const [figures, lotRows, userRows, inbox, audit, drift] = await Promise.all([
+  const [figures, lotRows, userRows, inbox, drift] = await Promise.all([
     stats(),
     lots(),
     users(),
     contactMessages(),
-    recentAudit(),
     /*
      * Run on every page load rather than on a schedule. It is a single
      * aggregate, and a drift between `balances` and `ledger_entries` means
@@ -309,10 +302,6 @@ export default async function AdminPage() {
         </div>
       </Panel>
 
-      {/*
-        The inbox sits above the audit log because it is the only list on this
-        page with somebody waiting at the other end of it.
-      */}
       <Panel
         heading={
           unhandled > 0
@@ -360,33 +349,6 @@ export default async function AdminPage() {
                   <ContactHandledButton id={msg.id} />
                 )}
               </div>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-
-      <Panel
-        heading={t.admin.recentAudit}
-        empty="—"
-        isEmpty={audit.length === 0}
-      >
-        <ul className="border-line border-t">
-          {audit.map((row) => (
-            <li
-              key={row.id}
-              className="border-line flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b py-2.5 text-sm"
-            >
-              <span className="min-w-0">
-                <span className="text-ink">{row.action}</span>
-                {row.targetId && (
-                  <span data-numerals className="text-muted ml-2 text-xs">
-                    {row.targetType}/{row.targetId}
-                  </span>
-                )}
-              </span>
-              <span data-numerals className="text-faint text-xs">
-                {row.actorPaddle ?? "—"} · {lotDate(row.createdAt)}
-              </span>
             </li>
           ))}
         </ul>

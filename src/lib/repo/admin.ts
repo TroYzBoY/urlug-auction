@@ -348,37 +348,3 @@ export async function unhandledContactCount(): Promise<number> {
   );
   return row?.n ?? 0;
 }
-
-export interface AuditRow {
-  id: number;
-  action: string;
-  actorPaddle: string | null;
-  targetType: string | null;
-  targetId: string | null;
-  createdAt: string;
-}
-
-export async function recentAudit(limit = 40): Promise<AuditRow[]> {
-  const rows = await query<{
-    id: number;
-    action: string;
-    paddle: string | null;
-    target_type: string | null;
-    target_id: string | null;
-    created_at: Date;
-  }>(
-    `SELECT a.id, a.action, u.paddle, a.target_type, a.target_id, a.created_at
-       FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id
-      ORDER BY a.id DESC LIMIT $1`,
-    [limit],
-  );
-
-  return rows.map((r) => ({
-    id: r.id,
-    action: r.action,
-    actorPaddle: r.paddle,
-    targetType: r.target_type,
-    targetId: r.target_id,
-    createdAt: r.created_at.toISOString(),
-  }));
-}
