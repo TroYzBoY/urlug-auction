@@ -248,10 +248,18 @@
 }
 
 /* Masked character roll — the connective typography of the whole piece. */
+.word {
+  white-space: nowrap;
+}
+/* The mask reaches below the line box, which is tighter than the letters at
+   these line heights: without the extra room it cut the tail off "y", and
+   "RubyX" read as "RubvX". The negative margin gives the space back. */
 .ch {
   display: inline-block;
   overflow: hidden;
   vertical-align: bottom;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
 }
 .chIn {
   display: inline-block;
@@ -284,20 +292,7 @@
   text-align: center;
   will-change: transform;
 }
-.slate {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: clamp(2rem, 6vh, 4rem);
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-  opacity: var(--fade, 1);
-  transform: translate3d(0, calc(var(--lift, 0) * -30px), 0);
-}
-/* Fades with the slate above it as the descent begins. */
+/* Fades as the descent begins. */
 .heroMark {
   display: block;
   width: clamp(3.25rem, 7vw, 6.5rem);
@@ -324,15 +319,6 @@
 .s1Line b {
   font-weight: 800;
 }
-.s1Sub {
-  margin: clamp(1.2rem, 2.4vh, 2rem) 0 0;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-  opacity: var(--fade, 1);
-}
 .portal {
   position: absolute;
   inset: 0;
@@ -348,43 +334,6 @@
   fill: none;
   stroke: var(--descent-ink, #f3f5ff);
   vector-effect: non-scaling-stroke;
-}
-.cue {
-  position: absolute;
-  left: 50%;
-  bottom: var(--descent-margin);
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.9em;
-  font-size: var(--t-micro);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--descent-muted, #a0acc8);
-  opacity: var(--fade, 1);
-}
-.cue i {
-  display: block;
-  width: 1px;
-  height: 44px;
-  background: currentColor;
-  opacity: 0.45;
-  transform-origin: top;
-  animation: descentDrop 2.4s var(--ease-out-soft) infinite;
-}
-@keyframes descentDrop {
-  0% {
-    transform: scaleY(0);
-  }
-  45% {
-    transform: scaleY(1);
-  }
-  100% {
-    transform: scaleY(0);
-    transform-origin: bottom;
-  }
 }
 
 /* ═══ 02 · ТАНХИМ ═══════════════════════════════════════════════════════════ */
@@ -499,13 +448,6 @@
   color: var(--descent-muted, #a0acc8);
 }
 
-/* ── narrow screens ───────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  .slate {
-    flex-wrap: wrap;
-  }
-}
-
 /* ── reduced motion: nothing is hidden by an animation ────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   /* Scenes stop being viewport-height stages and become plain sections.
@@ -526,7 +468,6 @@
     position: static;
     margin-top: 2.5rem;
   }
-  .cue,
   .portal,
   .door {
     display: none;
@@ -538,8 +479,6 @@
   .chIn {
     transform: none;
   }
-  .slate,
-  .s1Sub,
   .s1Line,
   .s5Lede {
     opacity: 1;
@@ -548,8 +487,5 @@
   .s1Wrap {
     text-align: left;
     transform: none;
-  }
-  .cue i {
-    animation: none;
   }
 }

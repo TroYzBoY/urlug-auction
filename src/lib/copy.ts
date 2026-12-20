@@ -61,7 +61,6 @@ export const t = {
   },
 
   home: {
-    eyebrow: "Зургаан тойрог · 2 цаг 45 минут",
     headline: ["Хугацаа", "хумигдана."],
     lede: "Тойрог давах тусам дарах хугацаа 5 минутаас 5 секунд болж хумирна. Хамгийн тэвчээртэй нь бус, хамгийн шийдэмгий нь ялна.",
     ctaPrimary: "Танхимд орох",
@@ -77,13 +76,9 @@ export const t = {
        гэж нэрлэж байсан. */
     bidsSoFar: (n: number) => `${n} удаа дарсан`,
 
-    /* Slate — the metadata strip across the top of the opening frame, set like
-       a film slate or the masthead of a Swiss journal. */
+    /* The city on the link-preview card (opengraph-image.tsx). */
     slatePlace: "Улаанбаатар",
-    slateEdition: "Дөрөвдүгээр цуглуулга",
-    slateYear: "2026",
 
-    scrollCue: "Гүйлгэ",
     indexEyebrow: "Каталог",
     indexTitle: "Жагсаалт",
     indexHintDesktop: "Мөр дээр очиход зураг солигдоно",
@@ -125,11 +120,8 @@ export const t = {
    */
   descent: {
     floors: {
-      street: "Гудамж",
       hall: "Танхим",
     },
-
-    scrollCue: "Гүйлгэ",
 
     /* 02 — the hall. */
     hallTitle: "Цаг хугацаа шийднэ.",

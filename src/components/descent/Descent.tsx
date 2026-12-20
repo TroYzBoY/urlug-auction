@@ -37,14 +37,34 @@ import s from "./Descent.module.css";
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-/** Masked character roll — the connective typography of the whole piece. */
+/**
+ * Masked character roll — the connective typography of the whole piece.
+ *
+ * Letters are grouped by word: each letter is its own inline-block, and a run
+ * of inline-blocks may wrap between any two of them, which on a phone broke
+ * "шийднэ." into "шийдн / э.". Lines now break only at the spaces.
+ */
 function Split({ text }: { text: string }) {
+  let i = 0;
   return (
     <>
-      {[...text].map((ch, i) => (
-        <span key={i} className={s.ch}>
-          <span className={s.chIn} style={{ "--i": i } as CSSProperties}>
-            {ch === " " ? " " : ch}
+      {text.split(" ").map((word, w) => (
+        <span key={w}>
+          {w > 0 && " "}
+          <span className={s.word}>
+            {[...word].map((ch) => {
+              const n = i++;
+              return (
+                <span key={n} className={s.ch}>
+                  <span
+                    className={s.chIn}
+                    style={{ "--i": n } as CSSProperties}
+                  >
+                    {ch}
+                  </span>
+                </span>
+              );
+            })}
           </span>
         </span>
       ))}
@@ -220,11 +240,6 @@ export function Descent() {
           </svg>
 
           <div className={s.s1Wrap}>
-            <div className={s.slate}>
-              <span><Decode text={t.home.slatePlace} scene={0} /></span>
-              <span><Decode text={t.home.slateEdition} scene={0} /></span>
-              <span><Decode text={t.home.slateYear} scene={0} /></span>
-            </div>
             {/* The logo over the name: the one full-size lockup on the site. */}
             <BrandMark height={112} eager className={s.heroMark} />
             <h1 className={`${s.wordmark} ${s.glitch}`}>
@@ -233,17 +248,6 @@ export function Descent() {
             <p className={s.s1Line}>
               <b>{t.home.headline[0]}</b> {t.home.headline[1]}
             </p>
-            <p className={s.s1Sub}>
-              <Decode text={t.home.eyebrow} scene={0} duration={900} />
-            </p>
-          </div>
-
-          <div className={s.cue}>
-            <span>{t.descent.scrollCue}</span>
-            <i />
-          </div>
-          <div className={s.floor}>
-            <Decode text={t.descent.floors.street} scene={0} />
           </div>
         </div>
       </section>
