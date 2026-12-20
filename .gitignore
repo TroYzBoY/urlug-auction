@@ -58,3 +58,6 @@ score.png
 
 .vercel
 .env*
+
+# written by e2e/global-setup.ts
+/e2e/.state/

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Backdrop } from "@/components/site/Backdrop";
+import { EntryNotice } from "@/components/site/EntryNotice";
 import { MotionProvider } from "@/components/site/MotionProvider";
 import { t } from "@/lib/copy";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
@@ -161,6 +162,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         )}
 
         <MotionProvider>{children}</MotionProvider>
+
+        {/* Once per browser: participation is the visitor's responsibility. */}
+        <EntryNotice />
       </body>
     </html>
   );

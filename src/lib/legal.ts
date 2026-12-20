@@ -11,8 +11,17 @@
  * the other would be lying.
  */
 export const TERMS_VERSION = "2026-10-28";
-export const PRIVACY_VERSION = "2026-12-08";
+export const PRIVACY_VERSION = "2026-12-20";
 export const RULES_VERSION = "2026-10-28";
+
+/**
+ * The entry notice — "your participation, your responsibility" — shown once
+ * per browser. Bump it when the notice's text changes materially, and everyone
+ * sees the new one on their next visit. Kept in localStorage under
+ * NOTICE_STORAGE_KEY, never sent to the server.
+ */
+export const NOTICE_VERSION = "2026-12-20";
+export const NOTICE_STORAGE_KEY = "rubyx.notice";
 
 /** How long personal data is kept after an account closes. */
 export const RETENTION_YEARS = 5;

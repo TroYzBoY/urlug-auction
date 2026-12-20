@@ -1,5 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { FullConfig } from "@playwright/test";
 import { Client } from "pg";
+import { NOTICE_STORAGE_KEY, NOTICE_VERSION } from "../src/lib/legal";
+import { NOTICE_ACCEPTED_STATE } from "./notice-state";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -22,7 +26,9 @@ import { Client } from "pg";
  * and correct on a fresh database.
  * ─────────────────────────────────────────────────────────────────────────────
  */
-export default async function globalSetup(): Promise<void> {
+export default async function globalSetup(config: FullConfig): Promise<void> {
+  writeNoticeAccepted(config);
+
   const url =
     process.env.TEST_DATABASE_URL ??
     "postgres://urlug:urlug@localhost:5432/urlug_test";
@@ -56,4 +62,28 @@ export default async function globalSetup(): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+/**
+ * Every test starts as a visitor who has already accepted the entry notice
+ * (src/components/site/EntryNotice.tsx) — otherwise the modal would sit over
+ * every page and every click would land on it. Written from the version in
+ * the source, so bumping NOTICE_VERSION needs no edit here. The notice's own
+ * test starts from an empty state instead (notice.spec.ts).
+ */
+function writeNoticeAccepted(config: FullConfig): void {
+  const origin = new URL(String(config.projects[0]!.use.baseURL)).origin;
+  mkdirSync(dirname(NOTICE_ACCEPTED_STATE), { recursive: true });
+  writeFileSync(
+    NOTICE_ACCEPTED_STATE,
+    JSON.stringify({
+      cookies: [],
+      origins: [
+        {
+          origin,
+          localStorage: [{ name: NOTICE_STORAGE_KEY, value: NOTICE_VERSION }],
+        },
+      ],
+    }),
+  );
 }

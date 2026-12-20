@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { NOTICE_ACCEPTED_STATE } from "./e2e/notice-state";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -48,6 +49,8 @@ export default defineConfig({
 
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // The entry notice already accepted — written by global-setup.ts.
+    storageState: NOTICE_ACCEPTED_STATE,
     trace: "on-first-retry",
     // A five-second bid clock leaves no room for a slow default.
     actionTimeout: 10_000,
