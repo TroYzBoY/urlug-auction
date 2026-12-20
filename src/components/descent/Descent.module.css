@@ -251,18 +251,23 @@
 .word {
   white-space: nowrap;
 }
-/* The mask reaches below the line box, which is tighter than the letters at
-   these line heights: without the extra room it cut the tail off "y", and
-   "RubyX" read as "RubvX". The negative margin gives the space back. */
+/*
+ * The mask is the letter's own box, and that box is padded past the tight
+ * line height on both sides, so no font's ascenders or descenders reach its
+ * edge: a mask the size of the line box cut the tail off "y", and "RubyX"
+ * read as "RubvX" — on some fonts even with a little room added. The
+ * negative margins give the padding back, so the layout is as before, and the
+ * roll still clears the mask because it moves by the padded box's height.
+ */
 .ch {
   display: inline-block;
   overflow: hidden;
   vertical-align: bottom;
-  padding-bottom: 0.14em;
-  margin-bottom: -0.14em;
+  margin: -0.15em 0 -0.4em;
 }
 .chIn {
   display: inline-block;
+  padding: 0.15em 0 0.4em;
   will-change: transform;
   transform: translate3d(0, calc(var(--roll, 0) * 100%), 0);
 }
