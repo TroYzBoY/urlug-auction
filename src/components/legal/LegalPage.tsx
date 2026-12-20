@@ -56,18 +56,6 @@ export function LegalPage({
           {t.legal.lastUpdated}: {version}
         </p>
 
-        {/*
-          Stated on the page, not only in a code comment. Anyone relying on this
-          text — a bidder, or whoever inherits the project — should learn from
-          the document itself that it has not been reviewed, rather than from a
-          TODO they never read.
-        */}
-        <div className="mt-8 max-w-2xl border-l-2 border-rust bg-rust/5 py-3 pl-4">
-          <p className="text-sm leading-relaxed text-rust">
-            ⚠ {t.legal.reviewWarning}
-          </p>
-        </div>
-
         <div className="mt-14 max-w-2xl md:mt-20">
           {sections.map((section, i) => (
             <Reveal
@@ -108,9 +96,27 @@ export function LegalPage({
           ))}
         </div>
 
-        <p className="mt-12 max-w-2xl border-t border-line pt-8 text-sm text-muted">
-          {t.legal.contactPrompt} {t.contact.email} · {t.contact.phone}
-        </p>
+        {/* Who stands behind the text, and how to reach them. */}
+        <div className="mt-12 max-w-2xl border-t border-line pt-8 text-sm text-muted">
+          <p className="font-medium text-ink-soft">{t.footer.company}</p>
+          <p className="mt-1">{t.contact.address}</p>
+          <p className="mt-3">
+            {t.legal.contactPrompt}{" "}
+            <a
+              href={`mailto:${t.contact.email}`}
+              className="text-accent underline underline-offset-2"
+            >
+              {t.contact.email}
+            </a>
+            {" · "}
+            <a
+              href={`tel:${t.contact.phone.replace(/\s/g, "")}`}
+              className="text-accent underline underline-offset-2 whitespace-nowrap"
+            >
+              {t.contact.phone}
+            </a>
+          </p>
+        </div>
       </main>
 
       <Footer />
