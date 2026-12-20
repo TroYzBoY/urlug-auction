@@ -97,11 +97,25 @@ export function reportError(error: unknown, context: LogFields): void {
     log.error({
       ...context,
       message: error instanceof Error ? error.message : String(error),
+      cause: causeOf(error),
       stack: error instanceof Error ? error.stack : undefined,
     });
   } catch {
     // Deliberately empty. See above.
   }
+}
+
+/**
+ * The reason under a wrapper. SmsDeliveryError and EmailDeliveryError say only
+ * that delivery failed; what the provider answered — "WeSend returned 402
+ * subscription_required (request …)" — is their cause, and without it the log
+ * cannot tell an empty balance from a missing ДАН check from a wrong key. The
+ * wrappers keep the message body out of the cause, so it carries no code.
+ */
+function causeOf(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.cause === undefined) return undefined;
+  const cause = error.cause;
+  return (cause instanceof Error ? cause.message : String(cause)).slice(0, 300);
 }
 
 /**
