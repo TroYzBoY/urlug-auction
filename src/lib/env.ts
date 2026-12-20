@@ -297,10 +297,10 @@ export function assertRuntimeEnv(): void {
   }
 
   /*
-   * A warning, not a refusal. With no way to send email the site works in
+   * A warning, not a refusal. With no way to send anything the site works in
    * every respect but one — nobody can reset a forgotten password, because the
-   * code goes by email only — and taking the whole site down over that would
-   * be the larger outage. But it is invisible from the outside (the reset form
+   * code goes by SMS or email and neither is set up — and taking the whole site
+   * down over that would be the larger outage. But it is invisible from the outside (the reset form
    * answers the same way either way, on purpose), so the log says it at every
    * boot. Only reachable with ALLOW_UNVERIFIED_SIGNUP: otherwise a missing
    * SMS_API_KEY has already refused the boot.
@@ -310,7 +310,7 @@ export function assertRuntimeEnv(): void {
       [
         "",
         "  ⚠  Neither SMS_API_KEY nor SMTP_HOST is set - PASSWORD RESET EMAILS ARE NOT SENT.",
-        "     The reset code goes by email only; without either nobody who",
+        "     The reset code goes by SMS or email; without either nobody who",
         "     forgets a password can get back in. See .env.example.",
         "",
       ].join("\n"),

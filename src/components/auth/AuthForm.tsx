@@ -105,8 +105,8 @@ export function AuthForm({
         />
 
         {/*
-          Required at sign-up: a forgotten password is recovered by email and
-          only by email, so an account without one could never get back in.
+          Required at sign-up: it is one of the two ways a forgotten password
+          comes back, and the one that still works when the phone is lost.
         */}
         {isRegister && (
           <div>
@@ -328,7 +328,7 @@ function Field({
   );
 }
 
-function EyeIcon({ off }: { off: boolean }) {
+export function EyeIcon({ off }: { off: boolean }) {
   return (
     <svg
       viewBox="0 0 20 20"

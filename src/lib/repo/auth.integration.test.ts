@@ -196,15 +196,25 @@ describe("one-time codes", () => {
   }
 
   /*
-   * A verify code is texted to the phone; a reset code is EMAILED to the
-   * account's address and never texted. Both dev paths print to the log, each
-   * with its own prefix, which is how the test tells them apart.
+   * A verify code is texted to the phone; a reset code goes by SMS or by email,
+   * as the bidder chose. Both dev paths print to the log, each with its own
+   * prefix, which is how the test tells them apart.
    */
-  async function issueAndLog(phone: string, purpose: "verify" | "reset") {
+  async function issueAndLog(
+    phone: string,
+    purpose: "verify" | "reset",
+    via: "sms" | "email" = "email",
+  ) {
     const spy = vi.spyOn(console, "info").mockImplementation(() => {});
     try {
       if (purpose === "verify") await sms.issueCode(phone);
-      else await sms.issueResetCode(phone, "bat@example.com");
+      else
+        await sms.issueResetCode(
+          phone,
+          via === "sms"
+            ? { channel: "sms" }
+            : { channel: "email", email: "bat@example.com" },
+        );
       const logged = spy.mock.calls.flat().join(" ");
       const code = /код:\s*(\d{6})/.exec(logged)?.[1];
       if (!code) {
@@ -216,12 +226,47 @@ describe("one-time codes", () => {
     }
   }
 
-  it("sends a reset code by email and never by SMS", async () => {
-    const { code, logged } = await issueAndLog("99110001", "reset");
+  it("emails a reset code when email is chosen, and texts nothing", async () => {
+    const { code, logged } = await issueAndLog("99110001", "reset", "email");
 
     expect(logged).toContain("[email:dev] → bat@example.com");
     expect(logged).not.toContain("[sms:dev]");
     expect(await sms.verifyCode("99110001", "reset", code)).toBe("ok");
+  });
+
+  it("texts a reset code to the account's number when SMS is chosen", async () => {
+    const { code, logged } = await issueAndLog("99110001", "reset", "sms");
+
+    expect(logged).toContain("[sms:dev] → 99110001");
+    expect(logged).toContain("нууц үг сэргээх");
+    expect(logged).not.toContain("[email:dev]");
+    expect(await sms.verifyCode("99110001", "reset", code)).toBe("ok");
+  });
+
+  /*
+   * The reset's middle step checks the code before asking for a password; the
+   * last step redeems it. The check must not use it up — and must not be a
+   * free guess either.
+   */
+  it("checks a reset code without using it up", async () => {
+    const code = await issueAndCapture("99110001", "reset");
+
+    expect(await sms.checkCode("99110001", "reset", code)).toBe("ok");
+    expect(await sms.checkCode("99110001", "reset", code)).toBe("ok");
+    expect(await sms.verifyCode("99110001", "reset", code)).toBe("ok");
+    expect(await sms.verifyCode("99110001", "reset", code)).toBe("invalid");
+  });
+
+  it("counts a wrong check against the same five attempts", async () => {
+    const code = await issueAndCapture("99110001", "reset");
+    const wrong = code === "000000" ? "111111" : "000000";
+
+    for (let i = 0; i < 4; i++) {
+      expect(await sms.checkCode("99110001", "reset", wrong)).toBe("invalid");
+    }
+    expect(await sms.checkCode("99110001", "reset", wrong)).toBe("exhausted");
+    // The right code no longer helps once the guesses are spent.
+    expect(await sms.verifyCode("99110001", "reset", code)).toBe("exhausted");
   });
 
   it("captures a code that is not merely the phone number", async () => {

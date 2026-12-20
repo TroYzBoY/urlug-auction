@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { makeBidder, reset, signIn } from "./fixtures";
+import {
+  makeBidder,
+  passwordHashFor,
+  reset,
+  setResetCode,
+  signIn,
+} from "./fixtures";
 
 /**
  * Sign-up and sign-in.
@@ -86,22 +92,65 @@ test("a wrong password does not say which half was wrong", async ({ page }) => {
 });
 
 /*
- * By email only — the form asks for an address, not a number, and moves to
- * the code step whether or not the address is registered (the answer must not
- * say which).
+ * By SMS or by email — the form offers both, and moves to the code step
+ * whether or not the number or address is registered (the answer must not say
+ * which). The new password is asked for only once a code has checked out.
  */
-test("forgot password asks for an email and moves to the emailed-code step", async ({
+test("forgot password offers SMS and email, and asks for the code first", async ({
   page,
 }) => {
   await page.goto("/forgot");
+  await expect(page.getByRole("radio", { name: "SMS" })).toBeChecked();
+  await expect(page.getByLabel(/Утасны дугаар/)).toBeVisible();
+
+  await page.getByText("И-мэйл", { exact: true }).first().click();
+  await expect(page.getByRole("radio", { name: "И-мэйл" })).toBeChecked();
   await expect(page.getByLabel(/Утасны дугаар/)).toHaveCount(0);
 
-  await page.getByLabel(/^И-мэйл$/).fill("nobody@example.com");
+  await page.getByRole("textbox", { name: "И-мэйл" }).fill("nobody@example.com");
   await page.getByRole("button", { name: /Код илгээх/ }).click();
 
   await expect(page.getByLabel(/Баталгаажуулах код/)).toBeVisible();
   await expect(page.getByText(/nobody@example\.com/)).toBeVisible();
-  await expect(page.getByLabel(/^Шинэ нууц үг$/)).toBeVisible();
+  await expect(page.getByLabel(/^Шинэ нууц үг$/)).toHaveCount(0);
+});
+
+test("a reset by SMS checks the code, then takes the new password twice", async ({
+  page,
+}) => {
+  const bidder = await makeBidder("99110020", "Т-220");
+  const before = await passwordHashFor(bidder.phone);
+
+  await page.goto("/forgot");
+  await page.getByLabel(/Утасны дугаар/).fill(bidder.phone);
+  await page.getByRole("button", { name: /Код илгээх/ }).click();
+  await expect(page.getByText(/99110020 дугаар руу/)).toBeVisible();
+  await setResetCode(bidder.phone, "123456");
+
+  // A wrong code stops at step two.
+  await page.getByLabel(/Баталгаажуулах код/).fill("000000");
+  await page.getByRole("button", { name: /^Баталгаажуулах$/ }).click();
+  // By text: Next's route announcer is a role="alert" of its own.
+  await expect(page.getByText(/Код буруу байна/)).toBeVisible();
+  await expect(page.getByLabel(/^Шинэ нууц үг$/)).toHaveCount(0);
+
+  await page.getByLabel(/Баталгаажуулах код/).fill("123456");
+  await page.getByRole("button", { name: /^Баталгаажуулах$/ }).click();
+  await expect(page.getByText(/Код баталгаажлаа/)).toBeVisible();
+
+  // Two boxes that disagree: said so, and the button stays off.
+  const submit = page.getByRole("button", { name: /Нууц үг солих/ });
+  await page.getByLabel(/^Шинэ нууц үг$/).fill("brand-new-pass-1");
+  await page.getByLabel(/^Шинэ нууц үгээ давтах$/).fill("brand-new-pass-2");
+  await expect(page.getByText(/таарахгүй байна/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+
+  await page.getByLabel(/^Шинэ нууц үгээ давтах$/).fill("brand-new-pass-1");
+  await expect(page.getByText(/Нууц үг таарч байна/)).toBeVisible();
+  await submit.click();
+
+  await page.waitForURL(/\/lots/);
+  expect(await passwordHashFor(bidder.phone)).not.toBe(before);
 });
 
 test("signing out ends the session", async ({ page }) => {

@@ -103,8 +103,8 @@ export const registerSchema = z
     name: nameSchema,
     phone: phoneSchema,
     /*
-     * Required: a forgotten password is recovered by email and only by email,
-     * so an account without one could never get back in.
+     * Required: it is one of the two ways a forgotten password comes back, and
+     * the one that still works when the phone is lost or the number changed.
      */
     email: emailSchema,
     password: passwordSchema,
@@ -112,7 +112,7 @@ export const registerSchema = z
      * Checked on the server, not only in the browser. The confirmation exists
      * to catch a typo in a field nobody can read back, and a typo that reaches
      * the database is an account whose owner cannot sign in to it — recoverable
-     * only through the email reset, and a support request if that fails.
+     * only through a reset, and a support request if that fails.
      *
      * Not `passwordSchema`: the length rule belongs to the password itself, and
      * applying it twice reports "at least 8 characters" against the second box
@@ -134,27 +134,40 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Нууц үгээ оруулна уу.").max(200),
 });
 
+const codeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой.");
+
 export const otpSchema = z.object({
   phone: phoneSchema,
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой."),
+  code: codeSchema,
 });
 
 /*
- * Password reset — by email only. The request names an address; the code
- * that goes to it is redeemed with the same address and a new password.
+ * Password reset — by SMS or by email, as the bidder chooses. The request
+ * names the account by its number or by its address; every later step names
+ * it the same way, so the channel travels with each of them.
  */
-export const resetRequestSchema = z.object({ email: emailSchema });
+export const resetTargetSchema = z.discriminatedUnion(
+  "channel",
+  [
+    z.object({ channel: z.literal("sms"), phone: phoneSchema }),
+    z.object({ channel: z.literal("email"), email: emailSchema }),
+  ],
+  { message: "Код авах аргаа сонгоно уу." },
+);
 
-export const resetSchema = z
+export type ResetTarget = z.infer<typeof resetTargetSchema>;
+
+/* Step two: the code alone, checked before any new password is asked for. */
+export const resetCodeSchema = z.object({ code: codeSchema });
+
+/* Step three: the same code again — it is consumed only here — and the
+   new password, twice. */
+export const resetPasswordSchema = z
   .object({
-    email: emailSchema,
-    code: z
-      .string()
-      .trim()
-      .regex(/^\d{6}$/, "Баталгаажуулах код 6 оронтой."),
+    code: codeSchema,
     password: passwordSchema,
     passwordConfirm: z.string(),
   })

@@ -4,8 +4,9 @@ import {
   loginSchema,
   lotSchema,
   registerSchema,
-  resetRequestSchema,
-  resetSchema,
+  resetCodeSchema,
+  resetPasswordSchema,
+  resetTargetSchema,
 } from "./validation";
 import { MINIMUM_AGE } from "./legal";
 
@@ -204,34 +205,66 @@ describe("loginSchema", () => {
 });
 
 /*
- * The password reset is by email only: the request names an address, and the
- * code is redeemed with that address — never with a phone number.
+ * The password reset goes by SMS or by email, as the bidder chooses. The
+ * channel decides which half of the target is read; the other is ignored.
  */
 describe("password reset schemas", () => {
-  const RESET = {
-    email: "bat@example.com",
+  const PASSWORD = {
     code: "123456",
     password: "new-password-123",
     passwordConfirm: "new-password-123",
   };
 
-  it("asks for an email, not a phone number", () => {
-    expect(resetRequestSchema.safeParse({ email: "Bat@Example.com" }).success).toBe(true);
-    expect(resetRequestSchema.safeParse({ phone: "99112233" }).success).toBe(false);
+  it("takes a number for SMS and an address for email", () => {
+    expect(
+      resetTargetSchema.safeParse({ channel: "sms", phone: "9911 2233", email: null }).data,
+    ).toEqual({ channel: "sms", phone: "99112233" });
+    expect(
+      resetTargetSchema.safeParse({ channel: "email", phone: null, email: "Bat@Example.com" })
+        .data,
+    ).toEqual({ channel: "email", email: "bat@example.com" });
   });
 
-  it("accepts a code, an address and a matching new password", () => {
-    expect(resetSchema.safeParse(RESET).success).toBe(true);
+  it("refuses a target that does not match its channel", () => {
+    expect(resetTargetSchema.safeParse({ channel: "sms", email: "bat@example.com" }).success).toBe(
+      false,
+    );
+    expect(resetTargetSchema.safeParse({ channel: "email", phone: "99112233" }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses a request with no channel, in Mongolian", () => {
+    const parsed = resetTargetSchema.safeParse({ phone: "99112233" });
+    expect(parsed.success).toBe(false);
+    expect(firstError(parsed.error!)).toMatch(/аргаа сонгоно/);
+  });
+
+  it("checks a code on its own before any password is asked for", () => {
+    expect(resetCodeSchema.safeParse({ code: "123456" }).success).toBe(true);
+    expect(resetCodeSchema.safeParse({ code: "12345" }).success).toBe(false);
+  });
+
+  it("accepts the code and a matching new password", () => {
+    expect(resetPasswordSchema.safeParse(PASSWORD).success).toBe(true);
   });
 
   it("refuses a new password whose confirmation differs", () => {
-    const parsed = resetSchema.safeParse({ ...RESET, passwordConfirm: "something-else" });
+    const parsed = resetPasswordSchema.safeParse({
+      ...PASSWORD,
+      passwordConfirm: "something-else",
+    });
     expect(parsed.success).toBe(false);
     expect(firstError(parsed.error!)).toMatch(/таарахгүй/);
   });
 
-  it("refuses a code that is not six digits", () => {
-    expect(resetSchema.safeParse({ ...RESET, code: "12345" }).success).toBe(false);
+  it("refuses a new password shorter than eight characters", () => {
+    const parsed = resetPasswordSchema.safeParse({
+      ...PASSWORD,
+      password: "short",
+      passwordConfirm: "short",
+    });
+    expect(parsed.success).toBe(false);
   });
 });
 

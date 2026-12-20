@@ -11,12 +11,12 @@ import { t } from "./copy";
  * ─────────────────────────────────────────────────────────────────────────────
  * ONE-TIME CODES
  *
- * Phone verification (by SMS) and password reset (by EMAIL only — never by
- * SMS). Codes are hashed like passwords, are single-use, expire in ten
- * minutes, and die after five wrong guesses.
+ * Phone verification (by SMS) and password reset (by SMS or by email, as the
+ * bidder chooses). Codes are hashed like passwords, are single-use, expire in
+ * ten minutes, and die after five wrong guesses.
  *
  * Both kinds live in `otp_codes`, keyed by the account's phone number. A reset
- * code is keyed by phone too even though it travels by email: the phone is the
+ * code is keyed by phone even when it travels by email: the phone is the
  * account's identity, and keeping one table means one attempt counter and one
  * expiry rule for both, rather than a second copy to drift.
  *
@@ -100,8 +100,7 @@ async function storeCode(phone: string, purpose: OtpPurpose): Promise<string> {
 /**
  * Issues a phone-verification code and texts it.
  *
- * Verification only. A password-reset code never goes by SMS — that is
- * `issueResetCode`, by email.
+ * Verification only. A password-reset code is `issueResetCode`.
  */
 export async function issueCode(phone: string): Promise<void> {
   const code = await storeCode(phone, "verify");
@@ -129,26 +128,48 @@ export async function issueCode(phone: string): Promise<void> {
 }
 
 /**
- * Issues a password-reset code and EMAILS it to the account's address.
+ * Where a reset code goes: texted to the account's number, or emailed to the
+ * address on it.
+ */
+export type ResetDelivery =
+  { channel: "sms" } | { channel: "email"; email: string };
+
+/**
+ * Issues a password-reset code and sends it the way the bidder chose.
  *
- * `phone` keys the stored code (see the note at the top); `email` is where it
- * goes, and must be the address on the account — the caller looked the
- * account up by it. Throws `EmailDeliveryError` from src/lib/email.ts when the
- * provider refuses, for the caller to log and swallow.
+ * `phone` keys the stored code (see the note at the top) and is where a text
+ * goes; an email goes to `delivery.email`, which must be the address on the
+ * account — the caller looked the account up by it. Throws `SmsDeliveryError`
+ * or `EmailDeliveryError` when the provider refuses, for the caller to log
+ * and swallow.
  */
 export async function issueResetCode(
   phone: string,
-  email: string,
+  delivery: ResetDelivery,
 ): Promise<void> {
   const code = await storeCode(phone, "reset");
+
+  /* The message carries the code, so only the reason travels in the error. */
+  if (delivery.channel === "sms") {
+    try {
+      // One SMS part: under the 65 Cyrillic characters a part holds.
+      await sendSms(
+        phone,
+        t.auth.resetSmsBody(t.brand.name, code, CODE_TTL_MIN),
+      );
+    } catch (cause) {
+      throw new SmsDeliveryError(cause);
+    }
+    return;
+  }
+
   try {
     await sendEmail(
-      email,
+      delivery.email,
       `${t.brand.name} — ${t.auth.resetEmailSubject}`,
       t.auth.resetEmailBody(t.brand.name, code, CODE_TTL_MIN),
     );
   } catch (cause) {
-    /* As with SMS: the body carries the code, so only the reason travels. */
     throw new EmailDeliveryError(cause);
   }
 }
@@ -181,6 +202,30 @@ export async function verifyCode(
   purpose: OtpPurpose,
   code: string,
 ): Promise<OtpResult> {
+  return matchCode(phone, purpose, code, true);
+}
+
+/**
+ * Checks a code WITHOUT consuming it — the password reset's middle step, which
+ * confirms the code before asking for a new password. The step after redeems
+ * the same code with `verifyCode`, so nothing is changed on the strength of
+ * this check alone. A wrong guess here costs an attempt exactly as it would
+ * there: one counter, whichever door it is tried at.
+ */
+export async function checkCode(
+  phone: string,
+  purpose: OtpPurpose,
+  code: string,
+): Promise<OtpResult> {
+  return matchCode(phone, purpose, code, false);
+}
+
+async function matchCode(
+  phone: string,
+  purpose: OtpPurpose,
+  code: string,
+  consume: boolean,
+): Promise<OtpResult> {
   const row = await queryOne<{
     id: number;
     code_hash: string;
@@ -208,9 +253,11 @@ export async function verifyCode(
     return row.attempts + 1 >= MAX_ATTEMPTS ? "exhausted" : "invalid";
   }
 
-  await query("UPDATE otp_codes SET consumed_at = now() WHERE id = $1", [
-    row.id,
-  ]);
+  if (consume) {
+    await query("UPDATE otp_codes SET consumed_at = now() WHERE id = $1", [
+      row.id,
+    ]);
+  }
   return "ok";
 }
 

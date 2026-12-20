@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { hash } from "@node-rs/argon2";
 import type { Page } from "@playwright/test";
@@ -216,6 +217,29 @@ export async function unreadFor(phone: string): Promise<number> {
       [phone],
     );
     return Number(res.rows[0]?.count ?? 0);
+  });
+}
+
+/**
+ * Replaces the reset code just issued to a number with a known one.
+ *
+ * The real code exists only as a hash, and goes out in a message the test
+ * cannot read. It is written in `after()`, once the response has gone, so the
+ * row can land a moment after the page has moved on — hence the wait.
+ */
+export async function setResetCode(phone: string, code: string): Promise<void> {
+  const codeHash = createHash("sha256").update(code).digest("hex");
+  await withClient(async (c) => {
+    for (let i = 0; i < 50; i++) {
+      const res = await c.query(
+        `UPDATE otp_codes SET code_hash = $2
+          WHERE phone = $1 AND purpose = 'reset' AND consumed_at IS NULL`,
+        [phone, codeHash],
+      );
+      if (res.rowCount) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`No reset code was issued to ${phone}.`);
   });
 }
 

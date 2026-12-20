@@ -330,16 +330,21 @@ export const t = {
     resend: "Кодыг дахин илгээх",
     working: "Түр хүлээнэ үү…",
 
-    /* ── Email: the one channel a forgotten password is recovered through ── */
+    /* ── Email, and the reset that comes by SMS or by email ──────────────── */
     email: "И-мэйл",
-    emailHint: "Нууц үгээ мартвал сэргээх код зөвхөн энэ хаяг руу очно.",
+    emailHint:
+      "Нууц үгээ мартвал сэргээх кодыг SMS эсвэл энэ хаяг руу авч болно.",
 
     forgotTitle: "Нууц үг сэргээх",
     forgotLede:
-      "Бүртгэлтэй и-мэйл хаягаа оруулна уу. Тухайн хаяг бүртгэлтэй бол нууц үг сэргээх код илгээнэ.",
+      "Сэргээх кодыг SMS эсвэл и-мэйлээр авч болно. Бүртгэлтэй бол код илгээнэ.",
+    resetVia: "Кодыг хаанаас авах вэ",
+    viaSms: "SMS",
+    viaEmail: "И-мэйл",
     /* Accounts from before email was asked for have none on file. */
-    forgotNoEmail:
-      "Бүртгэлдээ и-мэйл нэмээгүй бол нэвтэрч чадах үедээ «Профайл» хэсгээс нэмнэ үү. Одоо нэвтэрч чадахгүй бол бидэнтэй холбогдоно уу.",
+    forgotNoEmail: "Бүртгэлдээ и-мэйл нэмээгүй бол SMS-ээр сэргээнэ үү.",
+    forgotNoPhone:
+      "Дугаараа ашиглах боломжгүй бол и-мэйлээр сэргээнэ үү. Аль нь ч болохгүй бол бидэнтэй холбогдоно уу.",
     /* The address is echoed back for the same reason the phone is: a typo is
        the usual reason nothing arrives. And spam folders eat these. */
     resetSent: (email: string) =>
@@ -349,6 +354,17 @@ export const t = {
     resetSubmit: "Нууц үг солих",
     sendCode: "Код илгээх",
     otherEmail: "Өөр хаяг оруулах",
+    otherPhone: "Өөр дугаар оруулах",
+    /* Step three: the code is confirmed, only the new password is left. */
+    resetVerified: "Код баталгаажлаа. Шинэ нууц үгээ хоёр удаа оруулна уу.",
+    passwordsMismatch: "Нууц үг хоёулаа таарахгүй байна.",
+    passwordsMatch: "Нууц үг таарч байна.",
+    startOver: "Эхнээс нь эхлэх",
+
+    /* The reset text. Kept inside one SMS part — 65 Cyrillic characters —
+       because a second part doubles what every reset costs. */
+    resetSmsBody: (brand: string, code: string, minutes: number) =>
+      `${brand} нууц үг сэргээх код: ${code}. ${minutes} минут хүчинтэй.`,
 
     /* The email itself. Plain text: it carries one number, and a styled
        message is one more thing for a spam filter to dislike. */
@@ -641,7 +657,7 @@ export const t = {
     emailNone: "Нэмээгүй",
     emailChange: "И-мэйл хадгалах",
     emailChangeHint:
-      "Нууц үгээ мартвал сэргээх код зөвхөн энэ хаяг руу очно. Өөрчлөхөд одоогийн нууц үг шаардлагатай.",
+      "Нууц үгээ мартвал сэргээх кодыг SMS эсвэл энэ хаяг руу авч болно. Өөрчлөхөд одоогийн нууц үг шаардлагатай.",
     emailMissing:
       "Танд и-мэйл бүртгэгдээгүй байна. Нууц үгээ мартвал сэргээх боломжгүй — доор нэмнэ үү.",
 
