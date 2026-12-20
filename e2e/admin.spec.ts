@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   addLotImage,
   balanceFor,
+  chooseDate,
   makeAdmin,
   makeBidder,
   makeLiveLot,
@@ -62,14 +63,17 @@ test("an admin creates a lot and it appears in the catalogue", async ({
    * A week out, at 20:00. A lot that opens in the past would be promoted by the
    * ticker before the assertion below could see it scheduled.
    *
-   * The time is the point. The form's datetime-local has no zone, the e2e
-   * server runs in UTC as production does (playwright.config.ts), and 20:00
-   * typed must come back as 20:00 — Ulaanbaatar time — not as 04:00.
+   * The time is the point. The form's value has no zone, the e2e server runs
+   * in UTC as production does (playwright.config.ts), and 20:00 chosen must
+   * come back as 20:00 — Ulaanbaatar time — not as 04:00.
    */
   const day = new Date(Date.now() + 7 * 24 * 3600_000)
     .toISOString()
     .slice(0, 10);
-  await page.getByLabel(/Эхлэх/).fill(`${day}T20:00`);
+  await chooseDate(
+    page.locator("label").filter({ hasText: "Эхлэх" }),
+    `${day}T20:00`,
+  );
 
   await page.getByRole("button", { name: /^Үүсгэх$/ }).click();
 
@@ -106,7 +110,10 @@ test("a lot needs only its name, its press price and its time", async ({
   const day = new Date(Date.now() + 7 * 24 * 3600_000)
     .toISOString()
     .slice(0, 10);
-  await page.getByLabel(/Эхлэх/).fill(`${day}T20:00`);
+  await chooseDate(
+    page.locator("label").filter({ hasText: "Эхлэх" }),
+    `${day}T20:00`,
+  );
   await page.getByRole("button", { name: /^Үүсгэх$/ }).click();
 
   // Given the next free number, which is its code too.
@@ -164,7 +171,10 @@ test("an admin opens an account for somebody, and it signs straight in", async (
   await page.getByLabel(/^Овог$/).fill("Батбаяр");
   await page.getByLabel(/^Нэр$/).fill("Сарнай");
   await page.getByLabel(/Утасны дугаар/).fill("8811 2233");
-  await page.getByLabel(/Төрсөн огноо/).fill("1990-05-01");
+  await chooseDate(
+    page.locator("label").filter({ hasText: "Төрсөн огноо" }),
+    "1990-05-01",
+  );
   await page.getByLabel(/^Нууц үг$/).fill("desk-password-1");
   await page.getByLabel(/нөхцөл, нууцлалын бодлогыг зөвшөөрсөн/).check();
   await page.getByRole("button", { name: /Бүртгэл үүсгэх/ }).click();
@@ -245,7 +255,11 @@ test("an admin replaces a lot's photograph by uploading one, and the room shows 
   );
 });
 
-test("a licensed photograph is credited on the credits page", async ({
+/*
+ * CC BY wants the credit wherever the image appears. There is no separate
+ * credits page any more; the room's details sheet carries it beside the cover.
+ */
+test("a licensed photograph is credited beside it in the room", async ({
   page,
 }) => {
   await makeLiveLot("C01");
@@ -255,10 +269,14 @@ test("a licensed photograph is credited on the credits page", async ({
     "Зураг: Тест Зохиогч (CC BY 4.0)",
   );
 
-  await page.goto("/lots");
-  await page.getByRole("link", { name: "Зургийн эх сурвалж" }).click();
-  await expect(page).toHaveURL(/\/credits$/);
-  await expect(page.getByText("Зураг: Тест Зохиогч (CC BY 4.0)")).toBeVisible();
+  await page.goto("/auction/C01");
+  await page
+    .getByRole("button", { name: /Дэлгэрэнгүй/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("dialog").getByText("Зураг: Тест Зохиогч (CC BY 4.0)"),
+  ).toBeVisible();
 });
 
 /** Enough of a ZIP reader to prove the download is a real archive. */

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  chooseDate,
   makeBidder,
   passwordHashFor,
   reset,
@@ -39,7 +40,10 @@ test("registering asks for a code and signs the bidder in", async ({ page }) => 
   await page.getByLabel(/^И-мэйл$/).fill("bat@example.com");
   await page.getByLabel(/^Нууц үг$/).fill("test-password-123");
   await page.getByLabel(/Нууц үгээ давтах/).fill("test-password-123");
-  await page.getByLabel(/Төрсөн огноо/).fill("1995-06-15");
+  await chooseDate(
+    page.getByRole("group", { name: "Төрсөн огноо" }),
+    "1995-06-15",
+  );
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: /Бүртгүүлэх/ }).click();
 
@@ -66,9 +70,18 @@ test("registering under 18 is refused", async ({ page }) => {
   await page.getByLabel(/^Нууц үг$/).fill("test-password-123");
   await page.getByLabel(/Нууц үгээ давтах/).fill("test-password-123");
 
-  const tooYoung = new Date();
-  tooYoung.setFullYear(tooYoung.getFullYear() - 15);
-  await page.getByLabel(/Төрсөн огноо/).fill(tooYoung.toISOString().slice(0, 10));
+  /*
+   * The years offered start at the youngest that can qualify, so the refusal
+   * is tested on that year with a birthday still to come: seventeen, and one
+   * day short of eighteen. On 31 December there is no such day to pick.
+   */
+  const tomorrow = new Date(Date.now() + 24 * 3600_000);
+  test.skip(
+    tomorrow.getFullYear() !== new Date().getFullYear(),
+    "no under-18 date is offered on 31 December",
+  );
+  const turns18 = `${tomorrow.getFullYear() - 18}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+  await chooseDate(page.getByRole("group", { name: "Төрсөн огноо" }), turns18);
 
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: /Бүртгүүлэх/ }).click();

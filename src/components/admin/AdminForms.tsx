@@ -19,6 +19,7 @@ import {
   type AdminState,
 } from "@/app/actions/admin";
 import { LotCard } from "@/components/lot/LotCard";
+import { DateSelect } from "@/components/site/DateSelect";
 import { POINT_MNT } from "@/lib/auction";
 import { t } from "@/lib/copy";
 import { estimateText, pts } from "@/lib/format";
@@ -349,18 +350,27 @@ function LotFields({
             />
           </Labelled>
           {/*
-            `datetime-local` carries no zone. The server reads it as Ulaanbaatar
-            time (src/lib/house-time.ts) whatever zone the server is in — and the
-            label says so, because the person typing it might not be in one.
+            The value carries no zone. The server reads it as Ulaanbaatar time
+            (src/lib/house-time.ts) whatever zone the server is in — and the
+            label says so, because the person choosing it might not be in one.
+            The years run from this one, or from the lot's own if it is older,
+            so editing last year's lot does not blank its date.
           */}
-          <Labelled label={`${t.lot.startsAt} · ${t.admin.houseTime} *`}>
-            <input
+          <Labelled
+            label={`${t.lot.startsAt} · ${t.admin.houseTime} *`}
+            className="sm:col-span-2"
+          >
+            <DateSelect
               name="opensAt"
-              type="datetime-local"
-              required
-              readOnly={scheduleLocked}
+              withTime
               defaultValue={lot?.opensAt}
-              className={locked}
+              fromYear={Math.min(
+                new Date().getFullYear(),
+                Number(lot?.opensAt.slice(0, 4)) || Infinity,
+              )}
+              toYear={new Date().getFullYear() + 2}
+              disabled={scheduleLocked}
+              selectClassName={locked}
             />
           </Labelled>
           <Labelled label={t.admin.category}>
@@ -887,17 +897,24 @@ export function AuctionControls({
       )}
 
       {outcome === "scheduled" && !hasBids && (
-        <form action={rescheduleFormAction} className="flex items-center gap-2">
+        <form
+          action={rescheduleFormAction}
+          className="flex flex-wrap items-center gap-2"
+        >
           <input type="hidden" name="lotId" value={lotId} />
           {/* Read as Ulaanbaatar time on the server — see src/lib/house-time.ts. */}
-          <input
-            name="opensAt"
-            type="datetime-local"
-            required
-            aria-label={`${t.admin.reschedule} · ${t.admin.houseTime}`}
-            title={t.admin.houseTime}
-            className={`${field} h-8 text-xs`}
-          />
+          <div
+            className="min-w-0 flex-[1_1_20rem]"
+            title={`${t.admin.reschedule} · ${t.admin.houseTime}`}
+          >
+            <DateSelect
+              name="opensAt"
+              withTime
+              fromYear={new Date().getFullYear()}
+              toYear={new Date().getFullYear() + 2}
+              selectClassName={`${field} h-8 px-1.5 text-xs`}
+            />
+          </div>
           <Submit label={t.admin.reschedule} />
           <Result state={rescheduleState} />
         </form>
@@ -1144,13 +1161,11 @@ export function CreateUserForm() {
           />
         </Labelled>
         <Labelled label={t.auth.dateOfBirth}>
-          <input
+          <DateSelect
             name="dateOfBirth"
-            type="date"
-            max={new Date().toISOString().slice(0, 10)}
-            required
-            data-numerals
-            className={field}
+            fromYear={new Date().getFullYear() - 18}
+            toYear={new Date().getFullYear() - 100}
+            selectClassName={field}
           />
         </Labelled>
         <Labelled label={t.auth.password}>

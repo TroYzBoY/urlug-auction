@@ -58,8 +58,6 @@ const GROUPS = [
     links: [
       { href: "/terms", label: t.footer.terms },
       { href: "/privacy", label: t.footer.privacy },
-      /* CC BY photographs are credited there; the cards have no room for it. */
-      { href: "/credits", label: t.footer.credits },
     ],
   },
 ] as const;

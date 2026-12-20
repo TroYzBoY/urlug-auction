@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { query, queryOne, transaction } from "../db";
+import { queryOne, transaction } from "../db";
 import { record } from "../audit";
 import type { Actor } from "./admin-write";
 
@@ -88,43 +88,6 @@ export async function readImage(
     [id],
   );
   return row ? { contentType: row.content_type, bytes: row.bytes } : null;
-}
-
-export interface CreditRow {
-  lotId: string;
-  code: string;
-  title: string;
-  url: string;
-  alt: string;
-  credit: string;
-}
-
-/**
- * Every catalogue photograph that owes somebody a credit — the source of the
- * /credits page. A house photograph has none and does not appear.
- */
-export async function photoCredits(): Promise<CreditRow[]> {
-  const rows = await query<{
-    lot_id: string;
-    code: string;
-    title: string;
-    url: string;
-    alt: string;
-    credit: string;
-  }>(
-    `SELECT l.id AS lot_id, l.code, l.title, i.url, i.alt, i.credit
-       FROM lot_images i JOIN lots l ON l.id = i.lot_id
-      WHERE i.credit IS NOT NULL AND btrim(i.credit) <> ''
-      ORDER BY l.starts_at DESC, l.id, i.sort_order`,
-  );
-  return rows.map((r) => ({
-    lotId: r.lot_id,
-    code: r.code,
-    title: r.title,
-    url: r.url,
-    alt: r.alt,
-    credit: r.credit,
-  }));
 }
 
 /** The public path an uploaded image is served at. */

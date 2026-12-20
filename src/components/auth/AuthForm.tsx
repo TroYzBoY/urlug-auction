@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { login, register, type AuthState } from "@/app/actions/auth";
+import { DateSelect } from "@/components/site/DateSelect";
 import { t } from "@/lib/copy";
+import { MINIMUM_AGE } from "@/lib/legal";
 import { OtpForm } from "./OtpForm";
 
 type Mode = "login" | "register";
@@ -171,25 +173,24 @@ export function AuthForm({
         )}
 
         {/*
-          18+, asked as a date rather than as a checkbox.
-          `max` stops the picker offering a future date; the server re-checks
-          the age regardless, because a date input is trivially bypassed.
+          18+, asked as a date rather than as a checkbox. The years offered
+          start at the youngest that can qualify; the server re-checks the age
+          regardless, because anything a browser sends can be changed.
         */}
         {isRegister && (
           <div>
-            <label htmlFor={dobId} className="eyebrow">
+            <span id={dobId} className="eyebrow block">
               {t.auth.dateOfBirth}
-            </label>
-            <input
-              id={dobId}
-              name="dateOfBirth"
-              type="date"
-              autoComplete="bday"
-              max={new Date().toISOString().slice(0, 10)}
-              required
-              data-numerals
-              className="border-line bg-ground text-ink focus:border-accent mt-2 h-12 w-full border px-3.5 text-base transition-colors focus:outline-none"
-            />
+            </span>
+            <div className="mt-2">
+              <DateSelect
+                name="dateOfBirth"
+                fromYear={new Date().getFullYear() - MINIMUM_AGE}
+                toYear={new Date().getFullYear() - 100}
+                labelledBy={dobId}
+                selectClassName="border-line bg-ground text-ink focus:border-accent h-12 w-full border px-2.5 text-base transition-colors focus:outline-none"
+              />
+            </div>
             <p className="text-muted mt-1.5 text-xs">
               {t.auth.dateOfBirthHint}
             </p>
@@ -211,8 +212,10 @@ export function AuthForm({
             className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
           />
           <span>
+            {t.auth.terms}{" "}
             <Link
               href="/terms"
+              target="_blank"
               className="text-accent underline underline-offset-2"
             >
               {t.footer.terms}
@@ -220,6 +223,7 @@ export function AuthForm({
             ,{" "}
             <Link
               href="/privacy"
+              target="_blank"
               className="text-accent underline underline-offset-2"
             >
               {t.footer.privacy}
@@ -227,12 +231,12 @@ export function AuthForm({
             ,{" "}
             <Link
               href="/rules"
+              target="_blank"
               className="text-accent underline underline-offset-2"
             >
               {t.nav.rules}
             </Link>
-            {" — "}
-            {t.auth.terms}
+            .
           </span>
         </label>
       ) : (

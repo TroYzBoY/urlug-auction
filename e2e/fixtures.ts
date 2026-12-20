@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { hash } from "@node-rs/argon2";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /**
  * Fixtures for the end-to-end suite.
@@ -241,6 +241,24 @@ export async function setResetCode(phone: string, code: string): Promise<void> {
     }
     throw new Error(`No reset code was issued to ${phone}.`);
   });
+}
+
+/**
+ * Picks a date — `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` — in a DateSelect, the
+ * Он / Сар / Өдөр (/ Цаг / Минут) selects that stand in for a date input.
+ * `scope` is whatever holds them: the labelled group, or the admin's label.
+ */
+export async function chooseDate(scope: Locator, value: string): Promise<void> {
+  const [, y, m, d, hh, mm] =
+    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value) ?? [];
+  if (!y || !m || !d) throw new Error(`Not a date: ${value}`);
+  await scope.getByRole("combobox", { name: "Он" }).selectOption(y);
+  await scope.getByRole("combobox", { name: "Сар" }).selectOption(m);
+  await scope.getByRole("combobox", { name: "Өдөр" }).selectOption(d);
+  if (hh && mm) {
+    await scope.getByRole("combobox", { name: "Цаг" }).selectOption(hh);
+    await scope.getByRole("combobox", { name: "Минут" }).selectOption(mm);
+  }
 }
 
 /** The password hash on record, for proving a change actually landed. */
