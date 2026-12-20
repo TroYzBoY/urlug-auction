@@ -4,6 +4,7 @@ import { env, IS_PRODUCTION } from "./env";
 import { query, queryOne } from "./db";
 import { hashToken, tokensMatch } from "./password";
 import { EmailDeliveryError, sendEmail } from "./email";
+import { postToWesend } from "./wesend";
 import { t } from "./copy";
 
 /**
@@ -215,14 +216,21 @@ export async function verifyCode(
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- * SMS DELIVERY
+ * SMS DELIVERY — WeSend (https://wesend.mn/docs/sms)
  *
- * One seam, one provider to swap. `SMS_API_URL` receives
- * `{ to, from, text }` — adjust the body to whatever the chosen Mongolian
- * gateway expects and nothing else in the codebase changes.
+ *   POST https://api.wesend.mn/v1/sms
+ *   Authorization: Bearer <SMS_API_KEY>
+ *   { "to": "99112233", "text": "..." }
  *
- * In development, with no provider configured, the code goes to the server log.
- * Production without a provider is a boot failure (see env.ts), so this branch
+ * `to` is the 8-digit number exactly as an account stores it. There is no
+ * sender field: WeSend sends from its own number. A part is 80₮; Cyrillic
+ * fits 65 characters a part, Latin 155, and four parts is the most it takes.
+ *
+ * One seam, one provider to swap: a different gateway changes this function
+ * and nothing else in the codebase.
+ *
+ * In development, with no key configured, the code goes to the server log.
+ * Production without a key is a boot failure (see env.ts), so this branch
  * cannot silently swallow a real user's code.
  * ─────────────────────────────────────────────────────────────────────────────
  */
@@ -231,27 +239,14 @@ export async function sendDirect(to: string, text: string): Promise<void> {
 }
 
 async function sendSms(to: string, text: string): Promise<void> {
-  if (!env.smsApiUrl) {
+  const key = env.wesendApiKey;
+  if (!key) {
     if (IS_PRODUCTION) throw new Error("SMS provider not configured");
     console.info(`\n[sms:dev] → ${to}\n[sms:dev] ${text}\n`);
     return;
   }
 
-  const res = await fetch(env.smsApiUrl, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(env.smsApiKey ? { authorization: `Bearer ${env.smsApiKey}` } : {}),
-    },
-    body: JSON.stringify({ to, from: env.smsSender, text }),
-    // A gateway that hangs must not hold a Server Function open indefinitely.
-    signal: AbortSignal.timeout(10_000),
-  });
-
-  if (!res.ok) {
-    // The message body is never logged — it contains the code.
-    throw new Error(`SMS gateway returned ${res.status}`);
-  }
+  await postToWesend(env.smsApiUrl, key, { to, text });
 }
 
 /** Old codes carry no value and are swept hourly with everything else. */

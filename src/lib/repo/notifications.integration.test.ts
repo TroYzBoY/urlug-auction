@@ -47,6 +47,7 @@ beforeAll(async () => {
   );
   const { port } = gateway.address() as AddressInfo;
   process.env.SMS_API_URL = `http://127.0.0.1:${port}/send`;
+  process.env.SMS_API_KEY = "ws_test_integration";
 
   await applySchema(url);
   ({ deliverPending } = await import("./notifications"));
@@ -56,6 +57,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   delete process.env.SMS_API_URL;
+  delete process.env.SMS_API_KEY;
   // Vitest hangs on an open pool. Guarded because beforeAll may not have got
   // this far — see the same note in bids.integration.test.ts.
   await db?.getPool().end();

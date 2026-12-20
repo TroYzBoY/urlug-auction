@@ -61,7 +61,6 @@ primary_region = "nrt"
 [env]
   NODE_ENV = "production"
   PORT = "3000"
-  SMS_SENDER = "URLUG"
   # ENABLE_HSTS is deliberately absent. Turn it on only once the domain and
   # every subdomain are HTTPS — it has a two-year no-undo, and never on staging.
 

@@ -87,13 +87,10 @@ services:
       - key: NEXT_PUBLIC_ROUND_TIME_SCALE
         value: "1"
 
-      # ── SMS (REQUIRED — the server refuses to boot without SMS_API_URL) ──
-      - key: SMS_API_URL
-        sync: false
+      # ── SMS (REQUIRED — the server refuses to boot without SMS_API_KEY) ──
+      # The WeSend API key, ws_… — see .env.example.
       - key: SMS_API_KEY
         sync: false
-      - key: SMS_SENDER
-        value: URLUG
 
       # ── Payments (required to take real money) ──
       - key: QPAY_API_URL

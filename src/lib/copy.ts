@@ -28,10 +28,10 @@
  */
 export const t = {
   /*
-   * URLUG — the house's own name.
+   * RubyX — the house's own name (it was URLUG until the rubyx.mn domain).
    *
-   * Left in Latin caps against a page of Cyrillic on purpose: it reads as a
-   * mark rather than as a word, which is what a wordmark wants.
+   * Left in Latin against a page of Cyrillic on purpose: it reads as a mark
+   * rather than as a word, which is what a wordmark wants.
    *
    * Renaming the house is these two lines and nothing else. Everything that
    * shows the name — page titles, the share card, every SMS — reads
@@ -43,7 +43,7 @@ export const t = {
    * now, so the next rename really is two lines.
    */
   brand: {
-    name: "URLUG",
+    name: "RubyX",
     tagline: "Дуудлага худалдааны танхим",
   },
 
@@ -467,7 +467,7 @@ export const t = {
     phoneLabel: "Утас",
     phone: "+976 7700 0019",
     emailLabel: "И-мэйл",
-    email: "info@urlug.mn",
+    email: "info@rubyx.mn",
     hoursLabel: "Ажиллах цаг",
     hours: "Даваа–Баасан · 10:00–19:00",
 
@@ -489,7 +489,7 @@ export const t = {
   about: {
     eyebrow: "Бидний тухай",
     headline: ["Цаг хугацаа", "шийднэ."],
-    lede: "URLUG бол Монголын эртний эдлэл, урлагийн бүтээлийг дуудлага худалдаагаар шинэ эзэнд нь хүргэдэг танхим. Бид уртаас урт хүлээлт бус, богино бөгөөд шийдэмгий худалдааг сонгосон.",
+    lede: "RubyX бол Монголын эртний эдлэл, урлагийн бүтээлийг дуудлага худалдаагаар шинэ эзэнд нь хүргэдэг танхим. Бид уртаас урт хүлээлт бус, богино бөгөөд шийдэмгий худалдааг сонгосон.",
 
     storyTitle: "Яагаад зургаан тойрог вэ",
     storyBody:
@@ -559,7 +559,7 @@ export const t = {
   terms: {
     eyebrow: "Эрх зүй",
     title: "Үйлчилгээний нөхцөл",
-    lede: "Энэхүү нөхцөл нь URLUG платформыг ашиглах, дуудлага худалдаанд оролцох, төлбөр тооцоо хийхтэй холбоотой талуудын эрх, үүргийг тодорхойлно.",
+    lede: "Энэхүү нөхцөл нь RubyX платформыг ашиглах, дуудлага худалдаанд оролцох, төлбөр тооцоо хийхтэй холбоотой талуудын эрх, үүргийг тодорхойлно.",
   },
 
   privacy: {

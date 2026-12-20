@@ -129,7 +129,7 @@ export async function GET() {
 
   const file = workbook(sheets);
   const today = stamp(new Date()).slice(0, 10);
-  const name = `urlug-tulbur-${today}.xlsx`;
+  const name = `rubyx-tulbur-${today}.xlsx`;
 
   recordDetached({
     actorUserId: admin.id,

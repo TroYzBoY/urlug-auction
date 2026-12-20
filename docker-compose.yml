@@ -58,10 +58,10 @@ services:
       # cannot reach a containerised database.
       DATABASE_URL: postgres://urlug:urlug@db:5432/urlug
       NODE_ENV: production
-      # ⚠ Production requires an SMS provider (see src/lib/env.ts). This stack
-      # is for testing, so it is pointed at the log-only path by running with
-      # NODE_ENV=production but a stubbed URL. Replace before deploying.
-      SMS_API_URL: ${SMS_API_URL:-}
+      # ⚠ Production requires an SMS key (see src/lib/env.ts). This stack is
+      # for testing: pass a WeSend sandbox key (ws_test_…) to boot it, which
+      # answers every send and delivers nothing. Replace before deploying.
+      SMS_API_KEY: ${SMS_API_KEY:-}
       NEXT_PUBLIC_ROUND_TIME_SCALE: ${NEXT_PUBLIC_ROUND_TIME_SCALE:-1}
       PORT: 3000
     ports:

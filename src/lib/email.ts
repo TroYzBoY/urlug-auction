@@ -1,18 +1,24 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
 import { env, IS_PRODUCTION } from "./env";
+import { postToWesend, WESEND_EMAIL_URL } from "./wesend";
+import { t } from "./copy";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
  * EMAIL DELIVERY
  *
  * One seam, like `sendSms` in src/lib/sms.ts, and for one message: the
- * password-reset code. Over SMTP, so the provider is whatever SMTP_HOST names
- * — Gmail with an app password, Zoho, or the SMTP endpoint of Resend, SendGrid
- * or Mailgun — and changing it is an environment change, not a code change.
+ * password-reset code. Two ways out, and the environment picks:
  *
- * In development, with no SMTP_HOST, the message goes to the server log, the
- * same way an SMS code does. In production that branch throws instead, so a
+ *   - WeSend, by default: the same SMS_API_KEY that sends the texts, 10₮ an
+ *     email, from WeSend's shared address under the house's name.
+ *   - SMTP, when SMTP_HOST is set: Gmail with an app password, Zoho, or the
+ *     SMTP endpoint of Resend, SendGrid or Mailgun. Setting it is how email
+ *     comes off WeSend, so it wins over the key.
+ *
+ * In development, with neither, the message goes to the server log, the same
+ * way an SMS code does. In production that branch throws instead, so a
  * missing configuration cannot pass for a delivered message.
  * ─────────────────────────────────────────────────────────────────────────────
  */
@@ -63,20 +69,35 @@ export async function sendEmail(
   subject: string,
   text: string,
 ): Promise<void> {
+  /* The body is never logged — it carries the code. Only a failure's reason. */
   const host = env.smtpHost;
-  if (!host) {
-    if (IS_PRODUCTION) throw new Error("SMTP not configured");
-    console.info(
-      `\n[email:dev] → ${to}\n[email:dev] ${subject}\n[email:dev] ${text}\n`,
-    );
+  if (host) {
+    await transport(host).sendMail({
+      from: env.smtpFrom ?? undefined,
+      to,
+      subject,
+      text,
+    });
     return;
   }
 
-  /* The body is never logged — it carries the code. Only a failure's reason. */
-  await transport(host).sendMail({
-    from: env.smtpFrom ?? undefined,
-    to,
-    subject,
-    text,
-  });
+  const key = env.wesendApiKey;
+  if (key) {
+    /*
+     * No From address: WeSend sends from its own domain (one of the house's
+     * own is a paid add-on), so `from_name` is the part a reader goes by.
+     */
+    await postToWesend(WESEND_EMAIL_URL, key, {
+      to,
+      subject,
+      text,
+      from_name: t.brand.name,
+    });
+    return;
+  }
+
+  if (IS_PRODUCTION) throw new Error("Email not configured");
+  console.info(
+    `\n[email:dev] → ${to}\n[email:dev] ${subject}\n[email:dev] ${text}\n`,
+  );
 }

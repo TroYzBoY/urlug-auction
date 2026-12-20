@@ -9,7 +9,7 @@ does not, and has its own guide with the trade-offs:
 
 Whatever the platform, four rules are non-negotiable:
 
-- `SMS_API_URL` **must be set** — the server refuses to boot without it.
+- `SMS_API_KEY` (WeSend, `ws_…`) **must be set** — the server refuses to boot without it.
 - `NEXT_PUBLIC_ROUND_TIME_SCALE` **must be `1`** — the build throws otherwise.
 - `DEV_SKIP_OTP` **must be absent** — a production server refuses to boot with it.
 - `NEXT_PUBLIC_SITE_URL` **must be a BUILD argument**, not a runtime secret —
@@ -124,7 +124,7 @@ fly mpg attach <db-name>                  # sets DATABASE_URL as a secret
 
 # Runtime secrets. NEXT_PUBLIC_* deliberately absent — see the build-time trap.
 fly secrets set \
-  SMS_API_URL=... SMS_API_KEY=... \
+  SMS_API_KEY=ws_... \
   QPAY_API_URL=... QPAY_USERNAME=... QPAY_PASSWORD=... \
   QPAY_INVOICE_CODE=... QPAY_CALLBACK_SECRET=...
 
@@ -218,7 +218,7 @@ pre-deploy step.
 1. Push this repo to GitHub.
 2. Render dashboard → **New → Blueprint** → pick the repo. It reads `render.yaml`.
 3. Fill the `sync: false` secrets when prompted:
-   `SMS_API_URL`, `SMS_API_KEY`, `QPAY_*`, and `NEXT_PUBLIC_SITE_URL`
+   `SMS_API_KEY`, `QPAY_*`, and `NEXT_PUBLIC_SITE_URL`
    (set the last to the service URL Render assigns, e.g.
    `https://urlug.onrender.com`, or your custom domain).
 4. **Apply.** Render builds the image, provisions Postgres, runs
@@ -242,7 +242,7 @@ Railway auto-detects the `Dockerfile`; no config file needed.
 2. **Add → Database → PostgreSQL.** Use the `DATABASE_URL` it exposes
    (Railway's is a direct connection — good for `LISTEN/NOTIFY`).
 3. Service → **Variables**: set `DATABASE_URL` (reference the DB),
-   `SMS_API_URL`, `SMS_API_KEY`, `SMS_SENDER=URLUG`, `QPAY_*`.
+   `SMS_API_KEY`, `QPAY_*`.
    ⚠ `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_ROUND_TIME_SCALE` must reach the
    **Docker build**, not the runtime — pass them as build args (see the
    build-time trap above), or robots.txt ships pointing at localhost.
@@ -264,7 +264,7 @@ Railway auto-detects the `Dockerfile`; no config file needed.
       says localhost, `NEXT_PUBLIC_SITE_URL` reached the runtime instead of the
       build — nothing errored, and every share card is blank.
 - [ ] First admin created (`db/make-admin.ts`), can reach `/admin`.
-- [ ] A real SMS gateway is wired in `SMS_API_URL` and a test code arrives.
+- [ ] `SMS_API_KEY` is WeSend's live key (not `ws_test_…`) and a test code arrives.
 - [ ] `QPAY_*` filled and a test invoice completes (the dev-confirm route is
       dead in production).
 - [ ] Custom domain attached and HTTPS verified end to end.

@@ -130,7 +130,7 @@ test("an admin downloads the money export as a readable workbook", async ({
   ]);
 
   expect(download.suggestedFilename()).toMatch(
-    /^urlug-tulbur-\d{4}-\d{2}-\d{2}\.xlsx$/,
+    /^rubyx-tulbur-\d{4}-\d{2}-\d{2}\.xlsx$/,
   );
 
   const path = await download.path();

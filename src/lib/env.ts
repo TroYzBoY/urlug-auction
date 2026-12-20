@@ -1,4 +1,5 @@
 import "server-only";
+import { WESEND_SMS_URL } from "./wesend";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -72,30 +73,39 @@ export const env = {
   },
 
   /**
-   * SMS provider. Absent in development, where OTP codes go to the server log
-   * instead — see src/lib/sms.ts. Absent in production is a boot failure, via
-   * assertRuntimeEnv: a sign-up flow that silently drops its verification codes
-   * locks every new bidder out, and looks fine from the outside.
+   * WeSend (wesend.mn), which sends the texts and — unless SMTP_HOST is set —
+   * the email too (see src/lib/wesend.ts). SMS_API_KEY, named for the first
+   * of the two, is the WeSend project's key, `ws_…`, from its dashboard.
+   *
+   * Absent in development, where codes go to the server log instead. Absent
+   * in production is a boot failure, via assertRuntimeEnv: a sign-up flow that
+   * silently drops its verification codes locks every new bidder out, and
+   * looks fine from the outside.
+   *
+   * A `ws_test_…` key is WeSend's sandbox: the same checks and answers, but
+   * nothing is delivered and no credits are spent.
    */
-  get smsApiUrl(): string | null {
-    return process.env.SMS_API_URL ?? null;
+  get wesendApiKey(): string | null {
+    return process.env.SMS_API_KEY?.trim() || null;
   },
-  get smsApiKey(): string | null {
-    return process.env.SMS_API_KEY ?? null;
+  get wesendSandbox(): boolean {
+    return process.env.SMS_API_KEY?.trim().startsWith("ws_test_") ?? false;
   },
-  get smsSender(): string {
-    return process.env.SMS_SENDER ?? "URLUG";
+  /** WeSend's SMS endpoint. Overridden only to point tests at a stand-in. */
+  get smsApiUrl(): string {
+    return process.env.SMS_API_URL?.trim() || WESEND_SMS_URL;
   },
 
   /**
-   * SMTP, for the one thing that goes by email: the password-reset code (see
-   * src/lib/email.ts). SMTP rather than one provider's HTTP API so that any of
-   * them works — Gmail with an app password, Zoho, or the SMTP endpoint that
-   * Resend, SendGrid and Mailgun all offer.
+   * SMTP, the alternative to WeSend for the one thing that goes by email: the
+   * password-reset code (see src/lib/email.ts). Set, it wins — setting it is
+   * the way to take email off WeSend — and any provider works: Gmail with an
+   * app password, Zoho, or the SMTP endpoint of Resend, SendGrid or Mailgun.
    *
-   * Absent in development, where the message goes to the server log. Absent in
-   * production is a boot WARNING rather than a refusal: everything else on the
-   * site works without it, and only a forgotten password cannot be reset.
+   * Unset, the WeSend key sends the email. With neither, in development the
+   * message goes to the server log; in production that is a boot WARNING
+   * rather than a refusal: everything else on the site works, and only a
+   * forgotten password cannot be reset.
    */
   get smtpHost(): string | null {
     return process.env.SMTP_HOST?.trim() || null;
@@ -209,11 +219,30 @@ export function assertRuntimeEnv(): void {
    * environment, which reads as a gateway that works. Its banner below says
    * that no text will be sent.
    */
-  if (IS_PRODUCTION && !env.smsApiUrl && !env.allowUnverifiedSignup) {
+  if (IS_PRODUCTION && !env.wesendApiKey && !env.allowUnverifiedSignup) {
     problems.push(
-      "SMS_API_URL is required in production — without it phone verification " +
-        "codes are never delivered and nobody can complete registration. " +
-        "(ALLOW_UNVERIFIED_SIGNUP=1 boots without one, as a stopgap.)",
+      "SMS_API_KEY is required in production — the WeSend API key (ws_…). " +
+        "Without it phone verification codes are never delivered and nobody " +
+        "can complete registration. (ALLOW_UNVERIFIED_SIGNUP=1 boots without " +
+        "one, as a stopgap.)",
+    );
+  }
+
+  /*
+   * A warning, not a refusal, for the same reason as SMTP below: everything but
+   * the texts works, and taking the site down over them is the larger outage.
+   * But a sandbox key answers every send with success, so nothing else would
+   * ever say that no bidder is receiving a code.
+   */
+  if (IS_PRODUCTION && env.wesendSandbox) {
+    console.warn(
+      [
+        "",
+        "  \u26a0  SMS_API_KEY is a WeSend SANDBOX key (ws_test_…) - NOTHING IS DELIVERED.",
+        "     Codes, winner texts and (unless SMTP_HOST is set) reset emails are",
+        "     accepted and dropped. Put the live key in.",
+        "",
+      ].join("\n"),
     );
   }
 
@@ -254,10 +283,10 @@ export function assertRuntimeEnv(): void {
         "  \u26a0  ALLOW_UNVERIFIED_SIGNUP=1 - PHONE VERIFICATION IS OFF.",
         "     Anyone can register on this public URL without receiving a code.",
         "     Intended as a stopgap while an SMS gateway is being connected.",
-        ...(env.smsApiUrl
+        ...(env.wesendApiKey
           ? []
           : [
-              "     No SMS_API_URL either: NO TEXT IS SENT. Winners are not told.",
+              "     No SMS_API_KEY either: NO TEXT IS SENT. Winners are not told.",
             ]),
         "     Remove it as soon as a gateway works:",
         "       fly secrets unset ALLOW_UNVERIFIED_SIGNUP",
@@ -268,23 +297,25 @@ export function assertRuntimeEnv(): void {
   }
 
   /*
-   * A warning, not a refusal. Without SMTP the site works in every respect but
-   * one — nobody can reset a forgotten password, because the code goes by
-   * email only — and taking the whole site down over that would be the larger
-   * outage. But it is invisible from the outside (the reset form answers the
-   * same way either way, on purpose), so the log says it at every boot.
+   * A warning, not a refusal. With no way to send email the site works in
+   * every respect but one — nobody can reset a forgotten password, because the
+   * code goes by email only — and taking the whole site down over that would
+   * be the larger outage. But it is invisible from the outside (the reset form
+   * answers the same way either way, on purpose), so the log says it at every
+   * boot. Only reachable with ALLOW_UNVERIFIED_SIGNUP: otherwise a missing
+   * SMS_API_KEY has already refused the boot.
    */
-  if (IS_PRODUCTION && !env.smtpHost) {
+  if (IS_PRODUCTION && !env.smtpHost && !env.wesendApiKey) {
     console.warn(
       [
         "",
-        "  ⚠  SMTP_HOST is not set - PASSWORD RESET EMAILS ARE NOT SENT.",
-        "     The reset code goes by email only; without SMTP nobody who",
+        "  ⚠  Neither SMS_API_KEY nor SMTP_HOST is set - PASSWORD RESET EMAILS ARE NOT SENT.",
+        "     The reset code goes by email only; without either nobody who",
         "     forgets a password can get back in. See .env.example.",
         "",
       ].join("\n"),
     );
-  } else if (IS_PRODUCTION && !env.smtpFrom) {
+  } else if (IS_PRODUCTION && env.smtpHost && !env.smtpFrom) {
     problems.push(
       "SMTP_HOST is set but neither SMTP_FROM nor SMTP_USER is — a reset " +
         "email needs a From address. See .env.example.",

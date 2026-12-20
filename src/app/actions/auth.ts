@@ -402,7 +402,7 @@ export async function requestReset(
   if (user && user.status === "active" && user.email) {
     const { phone, email: to } = user;
     /*
-     * Sent AFTER the response, not before it. Talking to an SMTP server takes
+     * Sent AFTER the response, not before it. Talking to the mail provider takes
      * a second or more, and a reply that came back that much slower for
      * addresses that exist would be the very membership oracle the identical
      * answer below exists to deny. `after` keeps the function alive until the

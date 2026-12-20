@@ -22,6 +22,7 @@ process.env.DATABASE_URL = url;
  * real SMS gateway and a real SMTP server. These tests read codes from the dev
  * log paths and must never text or mail anybody.
  */
+delete process.env.SMS_API_KEY;
 delete process.env.SMS_API_URL;
 delete process.env.SMTP_HOST;
 

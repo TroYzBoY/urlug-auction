@@ -29,8 +29,9 @@ survive without:
 ```
 DATABASE_URL                 required
 NEXT_PUBLIC_SITE_URL         absolute URLs in metadata, robots, sitemap
-SMS_API_URL                  required in production — boot fails without it
-SMTP_*                       password reset is by email only — boots with a warning without it
+SMS_API_KEY                  WeSend key, required in production — boot fails without it;
+                             sends the texts and the password-reset email
+SMTP_*                       optional — set SMTP_HOST to send the reset email over SMTP instead
 NEXT_PUBLIC_ROUND_TIME_SCALE must be 1 — the build throws otherwise
 QPAY_*                       required to take money
 ENABLE_HSTS=1                only once the domain and every subdomain are HTTPS
@@ -149,7 +150,7 @@ Same image, same Postgres version, a separate database, and:
 
 ```
 NEXT_PUBLIC_ROUND_TIME_SCALE=60   # a full sale in 2m45s
-SMS_API_URL=                      # codes to the log
+SMS_API_KEY=                      # codes to the log
 QPAY_*=                           # empty → the dev confirm route
 ENABLE_HSTS unset                 # ⚠ never on staging
 ```

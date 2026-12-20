@@ -23,7 +23,7 @@ async function load(
   vi.resetModules();
   vi.stubEnv("NODE_ENV", nodeEnv);
   vi.stubEnv("DATABASE_URL", "postgres://user:pw@localhost:5432/urlug");
-  vi.stubEnv("SMS_API_URL", "https://sms.example.test/send");
+  vi.stubEnv("SMS_API_KEY", "ws_example_live_key");
   if (flag === undefined) vi.stubEnv("DEV_SKIP_OTP", "");
   else vi.stubEnv("DEV_SKIP_OTP", flag);
   vi.stubEnv("ALLOW_UNVERIFIED_SIGNUP", allowUnverified ?? "");
@@ -122,18 +122,18 @@ describe("ALLOW_UNVERIFIED_SIGNUP", () => {
 
   /*
    * The window it exists for: a site live before its gateway. Without this the
-   * only way to boot was a placeholder SMS_API_URL — which reads as a gateway.
+   * only way to boot was a placeholder SMS_API_KEY — which reads as a gateway.
    */
-  it("boots without SMS_API_URL, which nothing else can", async () => {
+  it("boots without SMS_API_KEY, which nothing else can", async () => {
     const { env } = await load("production", undefined, "1");
-    vi.stubEnv("SMS_API_URL", "");
+    vi.stubEnv("SMS_API_KEY", "");
     expect(() => env.assertRuntimeEnv()).not.toThrow();
   });
 
-  it("leaves SMS_API_URL required when it is off", async () => {
+  it("leaves SMS_API_KEY required when it is off", async () => {
     const { env } = await load("production", undefined);
-    vi.stubEnv("SMS_API_URL", "");
-    expect(() => env.assertRuntimeEnv()).toThrow(/SMS_API_URL/);
+    vi.stubEnv("SMS_API_KEY", "");
+    expect(() => env.assertRuntimeEnv()).toThrow(/SMS_API_KEY/);
   });
 
   it("does not rescue DEV_SKIP_OTP from its production refusal", async () => {
@@ -183,5 +183,27 @@ describe("CRON_SECRET", () => {
   it("is not needed anywhere else", async () => {
     const env = await production("", "");
     expect(() => env.assertRuntimeEnv()).not.toThrow();
+  });
+});
+
+/**
+ * Email goes through WeSend on the SMS key unless SMTP_HOST is set, so a From
+ * address is SMTP's requirement alone: WeSend sends from its own domain.
+ */
+describe("reset email", () => {
+  it("boots on the WeSend key alone, with no SMTP", async () => {
+    const { env } = await load("production", undefined);
+    vi.stubEnv("SMTP_HOST", "");
+    vi.stubEnv("SMTP_FROM", "");
+    vi.stubEnv("SMTP_USER", "");
+    expect(() => env.assertRuntimeEnv()).not.toThrow();
+  });
+
+  it("still wants a From address once SMTP is chosen", async () => {
+    const { env } = await load("production", undefined);
+    vi.stubEnv("SMTP_HOST", "smtp.example.mn");
+    vi.stubEnv("SMTP_FROM", "");
+    vi.stubEnv("SMTP_USER", "");
+    expect(() => env.assertRuntimeEnv()).toThrow(/SMTP_FROM/);
   });
 });

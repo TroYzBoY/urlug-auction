@@ -72,7 +72,8 @@ export default defineConfig({
        * still gives five real minutes to place a bid.
        */
       NEXT_PUBLIC_ROUND_TIME_SCALE: "60",
-      SMS_API_URL: "",
+      /* No key, so codes go to the server log, where the tests read them. */
+      SMS_API_KEY: "",
       /*
        * Off, for exactly the reason DEV_SKIP_OTP is below: with it on,
        * registering redirects straight to /lots and the code step these tests
