@@ -118,8 +118,7 @@ export function Footer() {
             <span className="text-muted block font-medium">
               {t.footer.company}
             </span>
-            <span className="mt-1 block">{t.footer.registry}</span>
-            <span className="block">{t.footer.address}</span>
+            <span className="mt-1 block">{t.footer.address}</span>
           </address>
 
           <div className="flex flex-col gap-3 text-xs md:items-end">
