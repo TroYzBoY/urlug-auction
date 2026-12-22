@@ -333,7 +333,7 @@ describe("the rules, re-enforced server-side", () => {
 });
 
 describe("the charge", () => {
-  it("is the lot's price on every press, with no fee for joining late", async () => {
+  it("is the lot's price on every press when the lot sets no entry fee", async () => {
     await seedRunningLot(url, { lotId: LOT, round: 3, pressCostPts: 2 });
     const user = await seedUser(url, {
       phone: "99110001",
@@ -350,6 +350,86 @@ describe("the charge", () => {
       [user.id],
     );
     expect(kinds).toEqual([{ kind: "press" }, { kind: "press" }]);
+  });
+
+  it("adds the round's entry fee to a first press, once", async () => {
+    await seedRunningLot(url, { lotId: LOT, round: 3, pressCostPts: 2 });
+    await query(
+      "UPDATE lots SET entry_fees_pts = '{0,5,7,9,11,13}' WHERE id = $1",
+      [LOT],
+    );
+    const user = await seedUser(url, {
+      phone: "99110001",
+      paddle: "Т-100",
+      balancePts: 50,
+    });
+
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+
+    // Round 3's fee, 7, with the first press only: 50 − (2 + 7) − 2.
+    expect(await balanceOf(user.id)).toBe(39);
+    const rows = await query<{ kind: string; delta_pts: number }>(
+      "SELECT kind, delta_pts FROM ledger_entries WHERE user_id = $1 ORDER BY id",
+      [user.id],
+    );
+    expect(rows).toEqual([
+      { kind: "press", delta_pts: -2 },
+      { kind: "join_fee", delta_pts: -7 },
+      { kind: "press", delta_pts: -2 },
+    ]);
+    const [entry] = await query<{
+      join_fee_pts: number;
+      entered_in_round: number;
+    }>(
+      "SELECT join_fee_pts, entered_in_round FROM lot_participants WHERE user_id = $1",
+      [user.id],
+    );
+    expect(entry).toEqual({ join_fee_pts: 7, entered_in_round: 3 });
+  });
+
+  it("refuses a first press the balance covers without its entry fee", async () => {
+    await seedRunningLot(url, { lotId: LOT, round: 2, pressCostPts: 2 });
+    await query(
+      "UPDATE lots SET entry_fees_pts = '{0,5,0,0,0,0}' WHERE id = $1",
+      [LOT],
+    );
+    const user = await seedUser(url, {
+      phone: "99110001",
+      paddle: "Т-100",
+      balancePts: 6,
+    });
+
+    const res = await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toBe("insufficient-funds");
+    expect(await balanceOf(user.id)).toBe(6);
+    expect(await query("SELECT 1 FROM ledger_entries")).toHaveLength(0);
+  });
+
+  it("gives the entry fee back with the presses when the lot is cancelled", async () => {
+    await seedRunningLot(url, { lotId: LOT, round: 4, pressCostPts: 1 });
+    await query(
+      "UPDATE lots SET entry_fees_pts = '{0,0,0,10,0,0}' WHERE id = $1",
+      [LOT],
+    );
+    const user = await seedUser(url, {
+      phone: "99110001",
+      paddle: "Т-100",
+      balancePts: 20,
+    });
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    expect(await balanceOf(user.id)).toBe(9);
+
+    const { cancelAuction } = await import("./admin-write");
+    const admin = await seedUser(url, { phone: "99110002", paddle: "Т-101" });
+    await cancelAuction(LOT, "Шалгалтын цуцлалт", {
+      id: admin.id,
+      ip: null,
+      userAgent: null,
+    });
+
+    expect(await balanceOf(user.id)).toBe(20);
   });
 
   it("refuses the press rather than overdrawing", async () => {

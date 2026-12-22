@@ -271,17 +271,27 @@ export function useAuctionRoom(
       roundsTotal: ROUNDS.length,
       isYourLead: viewerPaddle !== null && state.leader === viewerPaddle,
       /*
-       * The leader's name for display. The lead is the author of the lot's top
-       * bid, which is nearly always inside the 40-item feed. Matched on paddle
-       * (the identity) and shown as the name; falls back to the paddle when
-       * enough lower bids since have pushed the leader's out of the feed.
+       * The leader's name for display. Once the lot is sold the server names
+       * the winner itself (`lot.winnerName`), which holds even when the
+       * winner's presses have scrolled out of the feed. Before that the lead
+       * is the author of the lot's top bid, which is nearly always inside the
+       * 40-item feed: matched on paddle (the identity) and shown as the name,
+       * falling back to the paddle when enough bids since have pushed it out.
        */
       leaderName: state.leader
-        ? (state.bids.find((b) => b.paddle === state.leader)?.name ??
+        ? ((state.outcome === "sold" ? state.lot.winnerName : undefined) ??
+          state.bids.find((b) => b.paddle === state.leader)?.name ??
           state.leader)
         : null,
     }),
-    [state.round, state.leader, state.bids, viewerPaddle],
+    [
+      state.round,
+      state.leader,
+      state.bids,
+      state.outcome,
+      state.lot.winnerName,
+      viewerPaddle,
+    ],
   );
 
   return { state, ...derived, applyOptimistic, rollback, refetch };

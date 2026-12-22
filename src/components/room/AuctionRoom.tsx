@@ -19,6 +19,10 @@ import { WinnerReveal, buzz } from "./RoomEffects";
 import { useAuctionRoom } from "./useAuctionRoom";
 import { useFocusMode } from "./useFocusMode";
 
+/** How often a room whose clock is out asks for the result, and for how long. */
+const CLOSING_ASK_MS = 1_500;
+const CLOSING_MAX_ASKS = 20;
+
 /** What the presser is told when the server turns a press down. */
 const REJECTION_COPY: Record<string, string> = {
   "round-closed": t.room.rejectClosed,
@@ -129,6 +133,29 @@ export function AuctionRoom({
     state.round >= TOTAL_ROUNDS &&
     (expiredBidClock === state.bidClockEndsAt ||
       expiredRound === state.roundEndsAt);
+
+  /*
+   * The winner is announced from the server's answer, and the server settles a
+   * lot the moment it is read after its clock ran out — it does not wait for
+   * the ticker. So while this screen says the clock is out and the result has
+   * not come, it asks again every second and a half. That covers a phone
+   * clock a little ahead of the server's (the first ask lands just before the
+   * deadline) and a push that never arrives. It stops when the result lands, a
+   * last-instant press reopens the lot, or after half a minute.
+   */
+  useEffect(() => {
+    if (!closing) return;
+    let asks = 0;
+    const timer = setInterval(() => {
+      asks += 1;
+      if (asks > CLOSING_MAX_ASKS) {
+        clearInterval(timer);
+        return;
+      }
+      refetch();
+    }, CLOSING_ASK_MS);
+    return () => clearInterval(timer);
+  }, [closing, refetch]);
 
   /*
    * Focus mode is for BIDDING. Once there is nothing left to bid on, the room

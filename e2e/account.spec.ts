@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   makeBidder,
   makeNotifications,
@@ -132,6 +132,16 @@ test("a bidder changes their display name", async ({ page }) => {
   await expect(page.getByLabel(/^Овог$/)).toHaveValue("Дорж");
 });
 
+/**
+ * The password form. The e-mail form on the same page also asks for the
+ * current password, so a bare "Одоогийн нууц үг" matches two fields.
+ */
+function passwordForm(page: Page) {
+  return page.locator("form").filter({
+    has: page.getByRole("button", { name: /^Нууц үг солих$/ }),
+  });
+}
+
 test("changing a password needs the current one", async ({ page }) => {
   const bidder = await makeBidder("99110024", "Т-224");
   await signIn(page, bidder);
@@ -139,12 +149,13 @@ test("changing a password needs the current one", async ({ page }) => {
 
   const before = await passwordHashFor(bidder.phone);
 
-  await page.getByLabel(/Одоогийн нууц үг/).fill("definitely-not-it");
-  await page.getByLabel(/^Шинэ нууц үг$/).fill("a-brand-new-password");
-  await page.getByLabel(/Шинэ нууц үгээ давтах/).fill("a-brand-new-password");
-  await page.getByRole("button", { name: /^Нууц үг солих$/ }).click();
+  const form = passwordForm(page);
+  await form.getByLabel(/Одоогийн нууц үг/).fill("definitely-not-it");
+  await form.getByLabel(/^Шинэ нууц үг$/).fill("a-brand-new-password");
+  await form.getByLabel(/Шинэ нууц үгээ давтах/).fill("a-brand-new-password");
+  await form.getByRole("button", { name: /^Нууц үг солих$/ }).click();
 
-  await expect(page.locator('p[role="alert"]')).toContainText(/буруу/);
+  await expect(form.locator('p[role="alert"]')).toContainText(/буруу/);
   expect(await passwordHashFor(bidder.phone)).toBe(before);
 });
 
@@ -156,12 +167,13 @@ test("a changed password is the one that signs in afterwards", async ({
   await signIn(page, bidder);
   await page.goto("/profile");
 
-  await page.getByLabel(/Одоогийн нууц үг/).fill(PASSWORD);
-  await page.getByLabel(/^Шинэ нууц үг$/).fill(next);
-  await page.getByLabel(/Шинэ нууц үгээ давтах/).fill(next);
-  await page.getByRole("button", { name: /^Нууц үг солих$/ }).click();
+  const form = passwordForm(page);
+  await form.getByLabel(/Одоогийн нууц үг/).fill(PASSWORD);
+  await form.getByLabel(/^Шинэ нууц үг$/).fill(next);
+  await form.getByLabel(/Шинэ нууц үгээ давтах/).fill(next);
+  await form.getByRole("button", { name: /^Нууц үг солих$/ }).click();
 
-  await expect(page.locator('p[role="alert"]')).toContainText(/солигдлоо/);
+  await expect(form.locator('p[role="alert"]')).toContainText(/солигдлоо/);
 
   /*
    * The old sessions are revoked and a fresh one issued for this browser, so

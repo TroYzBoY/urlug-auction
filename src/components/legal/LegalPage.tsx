@@ -36,7 +36,7 @@ export function LegalPage({
     <>
       <SiteHeader />
 
-      <main id="main" className="gutter pt-14 pb-8 md:pt-20">
+      <main id="main" className="gutter pt-28 pb-8 md:pt-36">
         <p className="eyebrow">{eyebrow}</p>
         <h1
           className="display mt-5 text-[clamp(2.25rem,8vw,4.5rem)] text-ink"

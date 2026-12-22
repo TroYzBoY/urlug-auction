@@ -64,6 +64,11 @@ export interface LotInput {
   estimateHighPts: number;
   /** What one press costs, in points. Fixed once the lot opens. */
   pressCostPts: number;
+  /**
+   * The fee for a first press, by round: [round 1, …, round 6]. Fixed once
+   * the lot opens, like the press price.
+   */
+  entryFeesPts: number[];
   images: { url: string; alt: string }[];
   /** ISO timestamp. The auction's clocks are all derived from it. */
   opensAt: string;
@@ -151,10 +156,28 @@ export type CreateLotResult =
   | { ok: true; id: string; code: string }
   | { ok: false; reason: "duplicate-id" };
 
+/** How far ahead a lot listed without an opening time opens. */
+const DEFAULT_LEAD_MS = 60 * 60 * 1000;
+
 /**
- * Lists a new lot. Only the name, the opening time and the press price are
- * needed: an id left empty takes the next free number, a code left empty
- * takes the id, and an estimate left empty is "not given".
+ * An hour from now, on the next five minutes — late enough to finish the
+ * lot's details and photographs before anyone can press.
+ */
+export function defaultOpening(now = Date.now()): Date {
+  const step = 5 * 60 * 1000;
+  return new Date(Math.ceil((now + DEFAULT_LEAD_MS) / step) * step);
+}
+
+/** The name a lot listed without one is shown under. */
+function fallbackTitle(code: string): string {
+  return `Лот ${code}`;
+}
+
+/**
+ * Lists a new lot. Nothing has to be given: an id left empty takes the next
+ * free number, a code left empty takes the id, a name left empty becomes
+ * «Лот <code>», an opening time left empty is an hour from now, and an
+ * estimate left empty is "not given".
  */
 export async function createLot(
   input: LotInput,
@@ -169,18 +192,21 @@ export async function createLot(
     const result = await transaction(async (client) => {
       const id = input.id || (await nextLotId(client));
       const code = input.code || id;
-      const opensAt = new Date(input.opensAt);
+      const title = input.title || fallbackTitle(code);
+      const opensAt = input.opensAt
+        ? new Date(input.opensAt)
+        : defaultOpening();
 
       const inserted = await client.query(
         `INSERT INTO lots (id, code, title, maker, year, category, note, provenance,
                            condition, dimensions, estimate_low_pts, estimate_high_pts,
-                           opening_pts, press_cost_pts, starts_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13,$14)
+                           opening_pts, press_cost_pts, starts_at, entry_fees_pts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13,$14,$15)
          ON CONFLICT (id) DO NOTHING`,
         [
           id,
           code,
-          input.title,
+          title,
           input.maker,
           input.year,
           input.category,
@@ -192,6 +218,7 @@ export async function createLot(
           Math.max(input.estimateHighPts, input.estimateLowPts),
           input.pressCostPts,
           opensAt,
+          input.entryFeesPts,
         ],
       );
       if (inserted.rowCount === 0) return null;
@@ -205,9 +232,10 @@ export async function createLot(
         targetType: "lot",
         targetId: id,
         detail: {
-          title: input.title,
-          opensAt: input.opensAt,
+          title,
+          opensAt: opensAt.toISOString(),
           pressCostPts: input.pressCostPts,
+          entryFeesPts: input.entryFeesPts,
         },
         ip: actor.ip,
         userAgent: actor.userAgent,
@@ -246,6 +274,10 @@ export async function updateLot(
     if (!auction) return { ok: false, reason: "not-found" };
 
     const notYetOpen = auction.outcome === "scheduled";
+    const code = input.code || input.id;
+    const title = input.title || fallbackTitle(code);
+    // An opening time cleared on the form keeps the one stored.
+    const opensAt = input.opensAt || auction.opens_at.toISOString();
 
     await client.query(
       `UPDATE lots SET code = $2, title = $3, maker = $4, year = $5, category = $6,
@@ -253,12 +285,13 @@ export async function updateLot(
                        estimate_low_pts = $11, estimate_high_pts = $12,
                        press_cost_pts = CASE WHEN $14 THEN $13 ELSE press_cost_pts END,
                        starts_at = CASE WHEN $14 THEN $15::timestamptz ELSE starts_at END,
+                       entry_fees_pts = CASE WHEN $14 THEN $16::int[] ELSE entry_fees_pts END,
                        updated_at = now()
         WHERE id = $1`,
       [
         input.id,
-        input.code || input.id,
-        input.title,
+        code,
+        title,
         input.maker,
         input.year,
         input.category,
@@ -270,7 +303,8 @@ export async function updateLot(
         Math.max(input.estimateHighPts, input.estimateLowPts),
         input.pressCostPts,
         notYetOpen,
-        input.opensAt,
+        opensAt,
+        input.entryFeesPts,
       ],
     );
 
@@ -282,7 +316,7 @@ export async function updateLot(
     await writeImages(client, input.id, input.images);
 
     if (notYetOpen) {
-      await writeSchedule(client, input.id, new Date(input.opensAt));
+      await writeSchedule(client, input.id, new Date(opensAt));
     }
 
     await record(client, {
@@ -290,7 +324,7 @@ export async function updateLot(
       action: "admin.lot_updated",
       targetType: "lot",
       targetId: input.id,
-      detail: { rescheduled: notYetOpen, title: input.title },
+      detail: { rescheduled: notYetOpen, title },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });

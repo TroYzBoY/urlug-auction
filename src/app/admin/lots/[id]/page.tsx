@@ -75,10 +75,13 @@ export default async function AdminLotPage(
           accent={row.outcome === "running"}
         />
         <Stat label={t.room.round} value={row.round} />
+        {/* Who has it: the winner once sold, the last presser before. The
+            press count is the figure beside it, so it is not repeated. */}
         <Stat
-          label={t.admin.lotStanding}
-          value={pts(row.currentPts)}
-          sub={row.leaderPaddle ?? "—"}
+          label={
+            row.outcome === "sold" ? t.room.winner : t.admin.lastPresserBadge
+          }
+          value={row.leaderPaddle ?? "—"}
         />
         <Stat label={t.lot.bidCount} value={row.bidCount} />
       </div>
@@ -216,6 +219,7 @@ function formValues(lot: Lot): LotFormValues {
     estimateLowPts: lot.estimateLowPts,
     estimateHighPts: lot.estimateHighPts,
     pressCostPts: lot.pressCostPts,
+    entryFeesPts: lot.entryFeesPts,
     dimensions: lot.dimensions,
     condition: lot.condition,
     provenance: lot.provenance,

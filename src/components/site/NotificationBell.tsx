@@ -147,7 +147,7 @@ export function NotificationBell({
            * Capped in height either way, so a long backlog scrolls inside the
            * panel rather than running off the screen.
            */
-          className="border-line-strong/30 bg-surface/95 absolute top-[calc(100%+0.5rem)] right-0 left-0 z-50 overflow-hidden rounded-lg border shadow-[0_12px_40px_rgb(0,0,0,0.35)] backdrop-blur-xl lg:top-10 lg:left-auto lg:w-80 lg:rounded-2xl"
+          className="border-line-strong/30 bg-surface/95 absolute top-[calc(100%+0.5rem)] -right-px -left-px z-50 overflow-hidden rounded-lg border shadow-[0_12px_40px_rgb(0,0,0,0.35)] backdrop-blur-xl lg:top-10 lg:right-0 lg:left-auto lg:w-80 lg:rounded-2xl"
         >
           <p className="eyebrow border-line/60 text-ink border-b px-4 py-3">
             {t.account.notifications}

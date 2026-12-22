@@ -6,6 +6,7 @@ import {
   makeBidder,
   makeLiveLot,
   reset,
+  setEntryFees,
   signIn,
 } from "./fixtures";
 
@@ -56,11 +57,33 @@ test("a signed-in presser presses, is charged, and the count moves", async ({
    * optimistically, so a DOM assertion would pass even if the Server Function
    * had refused it — which is precisely the failure this test exists to catch.
    */
-  await expect
-    .poll(() => currentPts("E01"), { timeout: 10_000 })
-    .toBe(1);
+  await expect.poll(() => currentPts("E01"), { timeout: 10_000 }).toBe(1);
   expect(await bidsOf("E01", presser.phone)).toEqual([1]);
   expect(await balanceFor(presser.phone)).toBe(497);
+});
+
+test("a first press pays the round's entry fee, shown before the tap", async ({
+  page,
+}) => {
+  await makeLiveLot("E05", 3);
+  // The same in every round: a test cannot pin which round the lot is in.
+  await setEntryFees("E05", [4, 4, 4, 4, 4, 4]);
+  const presser = await makeBidder("99110005", "Т-205");
+  await signIn(page, presser);
+  await page.goto("/auction/E05");
+
+  // Said on the button and under it, before anything is charged.
+  await expect(page.getByRole("button", PRESS)).toContainText("−7 оноо");
+  await expect(page.getByText(/орох хураамж 4 оноо/)).toBeVisible();
+
+  await page.getByRole("button", PRESS).click();
+  await expect
+    .poll(() => balanceFor(presser.phone), { timeout: 10_000 })
+    .toBe(493);
+
+  // Once in, a press is the press alone.
+  await expect(page.getByRole("button", PRESS)).toContainText("−3 оноо");
+  await expect(page.getByText(/орох хураамж/)).toHaveCount(0);
 });
 
 test("a signed-out visitor sees the room but is asked to sign in", async ({
@@ -72,7 +95,9 @@ test("a signed-out visitor sees the room but is asked to sign in", async ({
   // The whole panel is readable — what a press costs, the counts. Hiding it
   // would make the room unintelligible to exactly the people deciding whether
   // to register.
-  await expect(page.getByText("Нэг дарах", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Нэг дарах", { exact: true }).first(),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Дарахын тулд нэвтэрнэ үү/ }),
   ).toBeVisible();
@@ -149,7 +174,10 @@ test("each presser counts their own, the last one leads, and a double tap is two
     bobPage.getByText("2 удаа", { exact: true }).filter({ visible: true }),
   ).toBeVisible();
   await expect(
-    bobPage.getByText(/Та сүүлд дарсан/).filter({ visible: true }).first(),
+    bobPage
+      .getByText(/Та сүүлд дарсан/)
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   await expect(
     alicePage

@@ -110,6 +110,8 @@ export interface LotFormValues {
   estimateLowPts: number;
   estimateHighPts: number;
   pressCostPts: number;
+  /** The first-press fee by round, [round 1, …, round 6]; 0 for none. */
+  entryFeesPts?: number[];
   dimensions: string;
   condition: string;
   provenance: string;
@@ -301,49 +303,32 @@ function LotFields({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
       <div ref={fieldsRef} onChange={sync}>
-        <p className="text-muted mb-4 text-xs">{t.admin.requiredNote}</p>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {/* In the lot's URL and on every press made on it: fixed once made. */}
-          <Labelled label={t.admin.lotId}>
-            <input
-              name="id"
-              maxLength={32}
-              readOnly={editing}
-              defaultValue={lot?.id}
-              className={locked}
-              placeholder={editing ? undefined : t.admin.lotIdAuto}
-            />
-          </Labelled>
-          <Labelled label={t.admin.lotCode}>
-            <input
-              name="code"
-              maxLength={40}
-              defaultValue={lot?.code}
-              className={field}
-              placeholder={t.admin.lotCodeAuto}
-            />
-          </Labelled>
+        <p className="text-muted mb-4 text-xs">{t.admin.optionalNote}</p>
+
+        {/* What a lot needs to be worth listing. Everything else waits under
+            «Нэмэлт мэдээлэл» below, closed. */}
+        <div className="grid gap-4 sm:grid-cols-2">
           {/*
             `t.admin.lotTitle`, not `t.lot.viewLot`. The item's name is the most
             consequential field on this form and it was labelled with the string
             the catalogue uses for its "view the lot" link — so the box an
             operator types the title into read "Лотыг үзэх".
           */}
-          <Labelled label={`${t.admin.lotTitle} *`}>
+          <Labelled label={t.admin.lotTitle} className="sm:col-span-2">
             <input
               name="title"
-              required
+              maxLength={160}
               defaultValue={lot?.title}
               className={field}
+              placeholder={editing ? undefined : t.admin.lotTitleAuto}
             />
           </Labelled>
-          <Labelled label={`${t.admin.pressCost} *`}>
+          <Labelled label={t.admin.pressCost}>
             <input
               name="pressCostPts"
               type="number"
               min={1}
               step={1}
-              required
               readOnly={scheduleLocked}
               defaultValue={lot?.pressCostPts ?? 1}
               className={locked}
@@ -357,7 +342,7 @@ function LotFields({
             so editing last year's lot does not blank its date.
           */}
           <Labelled
-            label={`${t.lot.startsAt} · ${t.admin.houseTime} *`}
+            label={`${t.lot.startsAt} · ${t.admin.houseTime}`}
             className="sm:col-span-2"
           >
             <DateSelect
@@ -373,80 +358,159 @@ function LotFields({
               selectClassName={locked}
             />
           </Labelled>
-          <Labelled label={t.admin.category}>
-            <select
-              name="category"
-              defaultValue={lot?.category ?? "antique"}
-              className={field}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </Labelled>
-          <Labelled label={t.lot.maker}>
-            <input name="maker" defaultValue={lot?.maker} className={field} />
-          </Labelled>
-          <Labelled label={t.lot.year}>
-            <input name="year" defaultValue={lot?.year} className={field} />
-          </Labelled>
-          {/* 0 is how "not given" is stored; it shows as an empty box. */}
-          <Labelled label={`${t.lot.estimate} — ${t.admin.low}`}>
-            <input
-              name="estimateLowPts"
-              type="number"
-              min={0}
-              defaultValue={lot?.estimateLowPts || ""}
-              className={field}
-            />
-          </Labelled>
-          <Labelled label={`${t.lot.estimate} — ${t.admin.high}`}>
-            <input
-              name="estimateHighPts"
-              type="number"
-              min={0}
-              defaultValue={lot?.estimateHighPts || ""}
-              className={field}
-            />
-          </Labelled>
-          <Labelled label={t.lot.dimensions}>
-            <input
-              name="dimensions"
-              defaultValue={lot?.dimensions}
-              className={field}
-            />
-          </Labelled>
-          <Labelled label={t.lot.condition}>
-            <input
-              name="condition"
-              defaultValue={lot?.condition}
-              className={field}
-            />
-          </Labelled>
-          <Labelled label={t.lot.provenance}>
-            <input
-              name="provenance"
-              defaultValue={lot?.provenance}
-              className={field}
-            />
-          </Labelled>
         </div>
-        {scheduleLocked && (
+        {scheduleLocked ? (
           <p className="text-muted mt-2 text-xs">{t.admin.scheduleLocked}</p>
+        ) : (
+          !editing && (
+            <p className="text-muted mt-2 text-xs">{t.admin.opensAtAuto}</p>
+          )
         )}
+
+        {/*
+          The fee a presser pays once, with their first press, by the round it
+          lands in. Fixed once the lot opens, like the press price: changing
+          it mid-sale would charge two people different prices for the same
+          way in.
+        */}
+        <fieldset className="mt-5">
+          <legend className="eyebrow">{t.admin.entryFees}</legend>
+          <p className="text-muted mt-1 text-xs">{t.admin.entryFeesNote}</p>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {[1, 2, 3, 4, 5, 6].map((round) => (
+              <label key={round} className="block">
+                <span className="text-muted text-[0.6875rem]">
+                  {t.admin.entryFeeRound(round)}
+                </span>
+                <input
+                  name={`entryFee${round}`}
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  readOnly={scheduleLocked}
+                  defaultValue={lot?.entryFeesPts?.[round - 1] || ""}
+                  placeholder="0"
+                  className={`${locked} mt-1`}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <ImagesField text={images} setText={setImages} />
 
         <Labelled label={t.lot.note} className="mt-4">
           <textarea
             name="note"
-            rows={5}
+            rows={4}
             defaultValue={lot?.note}
             className={`${field} h-auto py-2`}
           />
         </Labelled>
 
-        <ImagesField text={images} setText={setImages} />
+        {/*
+          Closed by default. A closed <details> still submits what is inside
+          it, so a box filled in and then folded away is not lost.
+        */}
+        <details className="border-line group mt-5 border-t pt-4">
+          <summary className="eyebrow text-muted hover:text-ink flex cursor-pointer list-none items-center gap-2 transition-colors [&::-webkit-details-marker]:hidden">
+            <span
+              aria-hidden
+              className="inline-block transition-transform group-open:rotate-90"
+            >
+              ›
+            </span>
+            {t.admin.moreDetails}
+          </summary>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {/* In the lot's URL and on every press made on it: fixed once made. */}
+            <Labelled label={t.admin.lotId}>
+              <input
+                name="id"
+                maxLength={32}
+                readOnly={editing}
+                defaultValue={lot?.id}
+                className={locked}
+                placeholder={editing ? undefined : t.admin.lotIdAuto}
+              />
+            </Labelled>
+            <Labelled label={t.admin.lotCode}>
+              <input
+                name="code"
+                maxLength={40}
+                defaultValue={lot?.code}
+                className={field}
+                placeholder={t.admin.lotCodeAuto}
+              />
+            </Labelled>
+            <Labelled label={t.admin.category}>
+              <select
+                name="category"
+                defaultValue={lot?.category ?? "antique"}
+                className={field}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {t.admin.categories[c]}
+                  </option>
+                ))}
+              </select>
+            </Labelled>
+            <Labelled label={t.lot.maker}>
+              <input name="maker" defaultValue={lot?.maker} className={field} />
+            </Labelled>
+            <Labelled label={t.lot.year}>
+              <input name="year" defaultValue={lot?.year} className={field} />
+            </Labelled>
+            <Labelled label={t.lot.dimensions}>
+              <input
+                name="dimensions"
+                defaultValue={lot?.dimensions}
+                className={field}
+              />
+            </Labelled>
+            {/* 0 is how "not given" is stored; it shows as an empty box. */}
+            <Labelled label={`${t.lot.estimate} — ${t.admin.low}`}>
+              <input
+                name="estimateLowPts"
+                type="number"
+                min={0}
+                defaultValue={lot?.estimateLowPts || ""}
+                className={field}
+              />
+            </Labelled>
+            <Labelled label={`${t.lot.estimate} — ${t.admin.high}`}>
+              <input
+                name="estimateHighPts"
+                type="number"
+                min={0}
+                defaultValue={lot?.estimateHighPts || ""}
+                className={field}
+              />
+            </Labelled>
+            <Labelled label={t.lot.condition}>
+              <input
+                name="condition"
+                defaultValue={lot?.condition}
+                className={field}
+              />
+            </Labelled>
+            <Labelled
+              label={t.lot.provenance}
+              className="sm:col-span-2 xl:col-span-3"
+            >
+              <input
+                name="provenance"
+                defaultValue={lot?.provenance}
+                className={field}
+              />
+            </Labelled>
+          </div>
+
+          <ImagePathsField text={images} setText={setImages} />
+        </details>
       </div>
 
       {/* Beside the fields on a desktop, under them on a phone. */}
@@ -689,17 +753,35 @@ function ImagesField({
           {error}
         </p>
       )}
+    </div>
+  );
+}
 
-      <label className="mt-3 block">
-        <span className="sr-only">{t.admin.images}</span>
+/**
+ * The gallery as text — `path | caption | credit`, one photograph a line. The
+ * same list the thumbnails above draw, for a caption or a credit that only
+ * typing can give. Inside «Нэмэлт мэдээлэл», since uploading is all most lots
+ * need; it is the field the form submits either way.
+ */
+function ImagePathsField({
+  text,
+  setText,
+}: {
+  text: string;
+  setText: React.Dispatch<React.SetStateAction<string>>;
+}) {
+  return (
+    <div className="mt-4">
+      <label className="block">
+        <span className="eyebrow">{t.admin.imagePaths}</span>
         <textarea
           name="images"
-          rows={4}
+          rows={3}
           value={text}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
           placeholder={t.admin.imagesHint}
-          className={`${field} h-auto py-2 font-mono text-xs`}
+          className={`${field} mt-2 h-auto py-2 font-mono text-xs`}
         />
       </label>
       <p className="text-muted mt-1.5 text-xs">{t.admin.imagesNote}</p>

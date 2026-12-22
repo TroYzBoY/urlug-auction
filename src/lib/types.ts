@@ -59,6 +59,12 @@ export interface Lot {
   /** What one press of the lot's button costs, in points (auction.ts). */
   pressCostPts: number;
   /**
+   * What a first press in the lot costs on top of the press, by the round it
+   * lands in: [round 1, …, round 6]. 0 for none. Charged once per person.
+   * Absent on a fixture, where it means none.
+   */
+  entryFeesPts?: number[];
+  /**
    * Catalogue photographs, in gallery order. Position 0 is the cover — the one
    * a card in the grid shows.
    *
@@ -90,6 +96,8 @@ export interface Lot {
   hammerPts?: number;
   /** Which round the hammer fell in — the format's most telling statistic. */
   hammerRound?: number;
+  /** The name of whoever took the lot. Set when status is "sold". */
+  winnerName?: string;
   /** Total bids received, sold or not. */
   bidCount?: number;
 }

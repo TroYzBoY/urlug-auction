@@ -25,7 +25,7 @@ import type { Bid, Lot, LotCategory, LotStatus, RoomState } from "../types";
 const LOT_COLUMNS = `
   l.id, l.code, l.title, l.maker, l.year, l.category, l.note, l.provenance,
   l.condition, l.dimensions, l.estimate_low_pts, l.estimate_high_pts,
-  l.opening_pts, l.press_cost_pts, l.starts_at,
+  l.opening_pts, l.press_cost_pts, l.starts_at, l.entry_fees_pts,
   /*
    * The gallery, aggregated in the same query rather than fetched per lot.
    * A catalogue page renders a dozen lots; a second round trip each would be a
@@ -47,6 +47,13 @@ const LOT_COLUMNS = `
   ) AS images,
   a.opens_at, a.round, a.current_pts, a.leader_paddle, a.leader_user_id,
   (SELECT paddle FROM users WHERE id = a.designated_user_id) AS designated_paddle,
+  /*
+   * Both possible winners' names, so a closed lot can say who took it. toLot
+   * copies one of them onto the lot only once it is sold: the instant winner's
+   * name is never sent while the lot runs.
+   */
+  (SELECT name FROM users WHERE id = a.leader_user_id) AS leader_name,
+  (SELECT name FROM users WHERE id = a.designated_user_id) AS designated_name,
   a.bid_clock_ends_at, a.outcome, a.hammer_round, a.bid_count, a.settled_at
 `;
 
@@ -65,6 +72,7 @@ interface LotRow {
   estimate_high_pts: number;
   opening_pts: number;
   press_cost_pts: number;
+  entry_fees_pts: number[] | null;
   images: { url: string; alt: string }[];
   starts_at: Date;
   opens_at: Date;
@@ -77,6 +85,8 @@ interface LotRow {
    * Never copied onto anything a bidder is sent while it runs.
    */
   designated_paddle: string | null;
+  leader_name: string | null;
+  designated_name: string | null;
   bid_clock_ends_at: Date;
   outcome: EngineState["outcome"];
   hammer_round: number | null;
@@ -103,6 +113,15 @@ const STATUS_OF: Record<LiveOutcome, LotStatus> = {
   unsold: "unsold",
 };
 
+/** Who took a sold lot, by name: the instant winner if it went to them. */
+function winnerNameOf(row: LotRow, live: SettledState): string | null {
+  if (!live.leaderPaddle) return null;
+  if (row.designated_paddle && live.leaderPaddle === row.designated_paddle) {
+    return row.designated_name;
+  }
+  return row.leader_name;
+}
+
 function toLot(row: LotRow, live: SettledState): Lot {
   return {
     id: row.id,
@@ -119,6 +138,7 @@ function toLot(row: LotRow, live: SettledState): Lot {
     estimateHighPts: row.estimate_high_pts,
     openingPts: row.opening_pts,
     pressCostPts: row.press_cost_pts,
+    entryFeesPts: row.entry_fees_pts ?? [0, 0, 0, 0, 0, 0],
     images: row.images ?? [],
     status: STATUS_OF[live.outcome],
     startsAt: row.starts_at.toISOString(),
@@ -127,6 +147,7 @@ function toLot(row: LotRow, live: SettledState): Lot {
       ? {
           hammerPts: live.currentPts,
           hammerRound: live.hammerRound ?? row.hammer_round ?? row.round,
+          winnerName: winnerNameOf(row, live) ?? undefined,
         }
       : {}),
     bidCount: row.bid_count,

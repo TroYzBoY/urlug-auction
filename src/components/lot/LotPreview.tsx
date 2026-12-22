@@ -36,7 +36,7 @@ export function LotPreview({
     <>
       <SiteHeader />
 
-      <main id="main" className="gutter pt-10 pb-16 md:pt-16">
+      <main id="main" className="gutter pt-28 pb-16 md:pt-32">
         <Link href="/lots" className="eyebrow transition-colors hover:text-ink">
           ← {t.home.allLots}
         </Link>
@@ -85,7 +85,20 @@ export function LotPreview({
 
             {/* ── The headline fact, which differs by status ──────────────── */}
             <div className="mt-7 border-y border-line py-5">
-              {isSold ? (
+              {isSold && lot.winnerName ? (
+                <>
+                  {/* The winner leads, whoever took it: nothing here says
+                      how they came to. The count follows beneath. */}
+                  <p className="eyebrow">{t.room.winner}</p>
+                  <p className="display mt-2 text-[clamp(2rem,7vw,2.75rem)] leading-tight break-words text-olive">
+                    {lot.winnerName}
+                  </p>
+                  <p data-numerals className="mt-2 text-sm text-muted">
+                    {t.lot.totalPresses}: {pts(lot.hammerPts ?? 0)}{" "}
+                    {t.room.timesUnit}
+                  </p>
+                </>
+              ) : isSold ? (
                 <>
                   <p className="eyebrow">{t.lot.totalPresses}</p>
                   <p
@@ -130,10 +143,28 @@ export function LotPreview({
                 </span>
               </Fact>
 
-              {isDone ? (
-                <Fact label={t.lot.bidCount}>
-                  <span data-numerals>{t.room.times(lot.bidCount ?? 0)}</span>
+              {/* Only the rounds that charge one; none set, nothing shown. */}
+              {lot.entryFeesPts?.some((fee) => fee > 0) && (
+                <Fact label={t.lot.entryFees}>
+                  <span data-numerals className="flex flex-col gap-0.5">
+                    {lot.entryFeesPts.map((fee, i) =>
+                      fee > 0 ? (
+                        <span key={i}>{t.lot.entryFeeLine(i + 1, fee)}</span>
+                      ) : null,
+                    )}
+                  </span>
                 </Fact>
+              )}
+
+              {/* A sold lot's count is already the headline above. */}
+              {isDone ? (
+                isUnsold && (
+                  <Fact label={t.lot.bidCount}>
+                    <span data-numerals>
+                      {t.room.times(lot.bidCount ?? 0)}
+                    </span>
+                  </Fact>
+                )
               ) : (
                 estimateText(lot) && (
                   <Fact label={t.lot.estimate}>

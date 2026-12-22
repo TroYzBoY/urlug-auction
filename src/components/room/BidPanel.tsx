@@ -46,12 +46,23 @@ export function BidPanel({
   const cost = state.lot.pressCostPts;
 
   /*
+   * A first press in the lot pays the round's entry fee on top, once. Shown
+   * before the tap, in the button's figure and in a line under it, so nobody
+   * learns of it from their balance. The server charges by the round it
+   * judges the press in (`bids.ts`); this is what the room shows for now.
+   */
+  const entryFee = state.hasBid
+    ? 0
+    : Math.max(0, state.lot.entryFeesPts?.[state.round - 1] ?? 0);
+  const due = cost + entryFee;
+
+  /*
    * ⚠ A UX gate like `canBid`, not a control. The balance is charged and
    * checked in one statement on the server (`bids.ts`), which is what actually
    * stops an overdraw; this only means somebody is told before they tap rather
    * than after.
    */
-  const short = canBid && balancePts < cost;
+  const short = canBid && balancePts < due;
 
   /*
    * The result.
@@ -175,9 +186,15 @@ export function BidPanel({
           {t.room.placeBid}
         </span>
         <span data-numerals className="text-base leading-tight font-bold">
-          −{pts(cost)} {t.common.point}
+          −{pts(due)} {t.common.point}
         </span>
       </motion.button>
+
+      {entryFee > 0 && (
+        <p className="text-flare mt-2 text-xs leading-relaxed">
+          {t.room.entryFeeNote(entryFee, state.round)}
+        </p>
+      )}
 
       {/*
         A signed-out visitor sees the whole panel — the price, the counts — and
@@ -203,7 +220,7 @@ export function BidPanel({
       */}
       {short && (
         <p className="text-rust mt-2 text-xs leading-relaxed">
-          {t.room.pressShort(cost, balancePts)}{" "}
+          {t.room.pressShort(due, balancePts)}{" "}
           <Link
             href="/wallet"
             className="text-flare font-medium underline underline-offset-2"

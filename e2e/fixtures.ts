@@ -289,6 +289,16 @@ export async function addLotImage(
 }
 
 /** A bidder's balance, read from the database rather than the DOM. */
+/** Sets a lot's first-press fee for each round, [round 1, …, round 6]. */
+export async function setEntryFees(
+  lotId: string,
+  fees: [number, number, number, number, number, number],
+): Promise<void> {
+  await withClient((c) =>
+    c.query("UPDATE lots SET entry_fees_pts = $2 WHERE id = $1", [lotId, fees]),
+  );
+}
+
 export async function balanceFor(phone: string): Promise<number> {
   return withClient(async (c) => {
     const res = await c.query<{ pts: number }>(

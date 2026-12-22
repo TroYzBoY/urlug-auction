@@ -282,7 +282,7 @@ describe("lotSchema", () => {
     opensAt: "2026-11-01T20:00",
   };
 
-  it("needs only a name, an opening time and a press price", () => {
+  it("reads a name, an opening time and a press price", () => {
     const parsed = lotSchema.safeParse(MINIMAL);
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
@@ -298,10 +298,28 @@ describe("lotSchema", () => {
     });
   });
 
-  it("refuses a lot without a name", () => {
-    expect(lotSchema.safeParse({ ...MINIMAL, title: "  " }).success).toBe(
-      false,
-    );
+  it("takes a lot with every box left empty", () => {
+    const parsed = lotSchema.safeParse({
+      id: "",
+      code: "",
+      title: "  ",
+      category: "antique",
+      estimateLowPts: 0,
+      estimateHighPts: 0,
+      pressCostPts: 1,
+      images: "",
+      opensAt: "",
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    // The repository names it and schedules it.
+    expect(parsed.data).toMatchObject({ title: "", opensAt: "" });
+  });
+
+  it("still refuses an opening time it cannot read", () => {
+    expect(
+      lotSchema.safeParse({ ...MINIMAL, opensAt: "маргааш" }).success,
+    ).toBe(false);
   });
 
   it("refuses a press that costs nothing, or a fraction", () => {

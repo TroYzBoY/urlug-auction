@@ -35,6 +35,7 @@ export function LotCard({
   const isLive = lot.status === "live";
   const isUpcoming = lot.status === "upcoming";
   const status = STATUS[lot.status];
+  const winner = lot.status === "sold" ? (lot.winnerName ?? null) : null;
 
   /*
    * The card holds still under the mouse: no lean and no zoom, so the grid
@@ -110,7 +111,15 @@ export function LotCard({
                 </dd>
               </div>
             )}
-            <div className={isLive ? "sm:text-right" : undefined}>
+            {winner && (
+              <div className="min-w-0">
+                <dt className="eyebrow text-olive">{t.room.winner}</dt>
+                <dd className="text-ink mt-1 truncate text-xs font-semibold">
+                  {winner}
+                </dd>
+              </div>
+            )}
+            <div className={isLive || winner ? "sm:text-right" : undefined}>
               <dt className="eyebrow">
                 {isUpcoming ? t.lot.startsAt : t.lots.startedAt}
               </dt>

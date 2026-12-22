@@ -742,3 +742,19 @@ END $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS lot_participants_no_rewrite ON lot_participants;
 CREATE TRIGGER lot_participants_no_rewrite BEFORE UPDATE OR DELETE ON lot_participants
   FOR EACH ROW EXECUTE FUNCTION lot_participants_guard();
+
+-- ── Entry fees ───────────────────────────────────────────────────────────────
+--
+-- What a presser pays, once, with their FIRST press in a lot — chosen by the
+-- round that press falls in: entry_fees_pts[1] in round 1 … [6] in round 6. An
+-- admin sets them per lot, so coming in late can cost more than coming in
+-- early. All zeros, the default, is a lot anyone joins for the press alone.
+--
+-- The charge is a ledger row of kind 'join_fee' (ref: the lot), and the amount
+-- is kept on the entry, `lot_participants.join_fee_pts`, which is what a
+-- cancelled lot refunds from.
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS entry_fees_pts INT[] NOT NULL
+  DEFAULT '{0,0,0,0,0,0}';
+ALTER TABLE lots DROP CONSTRAINT IF EXISTS lots_entry_fees_check;
+ALTER TABLE lots ADD CONSTRAINT lots_entry_fees_check
+  CHECK (cardinality(entry_fees_pts) = 6 AND 0 <= ALL (entry_fees_pts));

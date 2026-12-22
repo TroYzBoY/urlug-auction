@@ -88,7 +88,12 @@ function fields(formData: FormData) {
     // An empty box is 0 — "not given" for an estimate.
     estimateLowPts: Number(get("estimateLowPts") ?? ""),
     estimateHighPts: Number(get("estimateHighPts") ?? ""),
-    pressCostPts: Number(get("pressCostPts")),
+    // Left empty, a press costs one point.
+    pressCostPts: Number(get("pressCostPts") || 1),
+    // One box per round; an empty one is no fee.
+    entryFeesPts: [1, 2, 3, 4, 5, 6].map((round) =>
+      Number(get(`entryFee${round}`) || 0),
+    ),
     images: get("images") ?? "",
     opensAt: get("opensAt"),
   };

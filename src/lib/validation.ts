@@ -293,9 +293,11 @@ const houseTimeSchema = (message: string) =>
     .transform((d) => d.toISOString());
 
 /*
- * Only the name, the opening time and the press price are needed. An id left
- * empty takes the next free number and a code left empty takes the id
- * (`createLot`); an estimate left empty is "not given".
+ * Nothing has to be filled in. An id left empty takes the next free number, a
+ * code left empty takes the id, a name left empty becomes «Лот <code>», an
+ * opening time left empty is an hour from now, and an estimate left empty is
+ * "not given" (`createLot`). On an edit an empty opening time keeps the one
+ * stored (`updateLot`).
  */
 export const lotSchema = z
   .object({
@@ -310,7 +312,7 @@ export const lotSchema = z
       )
       .default(""),
     code: z.string().trim().max(40).default(""),
-    title: z.string().trim().min(1, "Нэрийг бичнэ үү.").max(160),
+    title: z.string().trim().max(160).default(""),
     maker: z.string().trim().max(120).default(""),
     year: z.string().trim().max(40).default(""),
     category: z.enum(LOT_CATEGORIES, { message: "Ангиллыг сонгоно уу." }),
@@ -325,6 +327,21 @@ export const lotSchema = z
       .int("Нэг дарах үнэ бүхэл тоо байна.")
       .min(1, "Нэг дарах үнэ 1 онооноос багагүй байна.")
       .max(1_000_000, "Нэг дарах үнэ хэт өндөр байна."),
+    /*
+     * The fee a presser pays once, with their first press in the lot, by the
+     * round it falls in — one figure per round, 0 for none. See the entry
+     * fees note in db/schema.sql.
+     */
+    entryFeesPts: z
+      .array(
+        z
+          .number({ message: "Хураамж тоо байна." })
+          .int("Хураамж бүхэл тоо байна.")
+          .min(0, "Хураамж сөрөг байж болохгүй.")
+          .max(1_000_000, "Хураамж хэт өндөр байна."),
+      )
+      .length(6)
+      .default([0, 0, 0, 0, 0, 0]),
     /*
      * The gallery, as newline-separated `url | alt | credit` lines — the shape
      * a textarea produces. Parsed here so the repository receives a real list
@@ -381,7 +398,14 @@ export const lotSchema = z
           )
           .max(12, "Нэг лотод 12-оос олон зураг оруулах боломжгүй."),
       ),
-    opensAt: houseTimeSchema("Эхлэх хугацаа буруу байна."),
+    /* "" when left empty: the repository decides what that means. */
+    opensAt: z
+      .string()
+      .trim()
+      .default("")
+      .pipe(
+        z.union([z.literal(""), houseTimeSchema("Эхлэх хугацаа буруу байна.")]),
+      ),
   })
   // An upper estimate left empty means the lower one alone.
   .refine((v) => v.estimateHighPts === 0 || v.estimateHighPts >= v.estimateLowPts, {

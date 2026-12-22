@@ -49,6 +49,8 @@ test("an admin creates a lot and it appears in the catalogue", async ({
 
   await page.getByRole("button", { name: /Шинэ лот/ }).click();
 
+  // The id and the code wait under «Нэмэлт мэдээлэл», folded away.
+  await page.getByText("Нэмэлт мэдээлэл").click();
   await page.getByLabel(/Лотын дугаар/).fill("E90");
   await page.getByLabel(/^Код$/).fill("ЛОТ E90");
   await page.getByLabel(/Лотын нэр/).fill("Шалгах эдлэл");
@@ -124,6 +126,22 @@ test("a lot needs only its name, its press price and its time", async ({
   ).toBeVisible();
 });
 
+test("a lot can be created with nothing filled in", async ({ page }) => {
+  const admin = await makeAdmin("99110018", "Т-218");
+  await signIn(page, admin);
+  await page.goto("/admin");
+
+  await page.getByRole("button", { name: /Шинэ лот/ }).click();
+  await page.getByRole("button", { name: /^Үүсгэх$/ }).click();
+
+  // Named after its number, and scheduled — an hour out, not opened at once.
+  const row = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name: /^(\d{3}) Лот \1$/ }) });
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await expect(row).toContainText("Удахгүй");
+});
+
 test("an admin downloads the money export as a readable workbook", async ({
   page,
 }) => {
@@ -165,7 +183,7 @@ test("an admin opens an account for somebody, and it signs straight in", async (
 }) => {
   const admin = await makeAdmin("99110013", "Т-213");
   await signIn(page, admin);
-  await page.goto("/admin");
+  await page.goto("/admin?tab=users");
 
   await page.getByRole("button", { name: /Шинэ хэрэглэгч/ }).click();
   await page.getByLabel(/^Овог$/).fill("Батбаяр");
@@ -202,7 +220,7 @@ test("an admin records a cash payment and the bidder's points rise", async ({
   await makeBidder("99110014", "Т-214", 0);
   const admin = await makeAdmin("99110015", "Т-215");
   await signIn(page, admin);
-  await page.goto("/admin");
+  await page.goto("/admin?tab=users");
 
   const row = page.getByRole("row", { name: /Т-214/ });
   await row.getByRole("button", { name: "Удирдах" }).click();

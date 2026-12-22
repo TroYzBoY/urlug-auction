@@ -102,7 +102,9 @@ test("a closed lot goes to its last presser by itself", async ({ page }) => {
     "Сүүлд дарсан оролцогч",
   );
 
-  expect(await resultOf()).toEqual({
+  /* Polled: the room may show the result a moment before the transaction
+     that closes the lot has committed, and a single read can land between. */
+  await expect.poll(resultOf, { timeout: 5_000 }).toEqual({
     outcome: "sold",
     current_pts: 3,
     phone: "99110093",
@@ -211,13 +213,25 @@ test("an admin chooses an Instant winner while the lot runs, and it is announced
       "Олон дарсан оролцогч",
     );
 
-    expect(await resultOf()).toEqual({
+    await expect.poll(resultOf, { timeout: 5_000 }).toEqual({
       outcome: "sold",
       current_pts: 3,
       phone: "99110092",
       by_admin: true,
       settlements: 0,
     });
+
+    /*
+     * Afterwards the lot's own page names the winner too, and the catalogue's
+     * card. Neither says how they came to win — an Instant winner reads like
+     * any other.
+     */
+    await room.goto(`/auction/${LOT}`);
+    await expect(room.getByText("Олон дарсан оролцогч")).toBeVisible();
+    await expect(room.locator("main")).not.toContainText(/Instant|админ/i);
+    await room.goto("/lots?filter=results");
+    const card = room.getByRole("article").filter({ hasText: "ЛОТ E91" });
+    await expect(card).toContainText("Олон дарсан оролцогч");
     expect(errors).toEqual([]);
   } finally {
     await viewer.close();

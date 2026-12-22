@@ -71,6 +71,7 @@ interface AuctionRow {
   bid_clock_ends_at: Date;
   outcome: EngineState["outcome"];
   press_cost_pts: number;
+  entry_fees_pts: number[];
 }
 
 export interface PlaceBidArgs {
@@ -92,7 +93,8 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
               a.leader_user_id,
               (SELECT paddle FROM users WHERE id = a.designated_user_id)
                 AS designated_paddle,
-              a.bid_clock_ends_at, a.outcome, l.press_cost_pts
+              a.bid_clock_ends_at, a.outcome, l.press_cost_pts,
+              l.entry_fees_pts
          FROM auctions a JOIN lots l ON l.id = a.lot_id
         WHERE a.lot_id = $1 FOR UPDATE OF a`,
       [args.lotId],
@@ -185,33 +187,44 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
     if (user.status !== "active") return { ok: false, reason: "suspended" };
     if (!user.phone_verified_at) return { ok: false, reason: "not-verified" };
 
-    /* ── 5. Charge the press ────────────────────────────────────────────── */
-    /*
-     * `AND pts >= $2` does the check and the write in one statement. Read the
-     * balance first and then subtract, and two presses can both read "5", both
-     * pass, and both subtract — the classic overdraw. The CHECK (pts >= 0) on
-     * the table would catch it, but as a 500 rather than as this refusal.
-     */
-    const cost = row.press_cost_pts;
-    const charged = await client.query(
-      `UPDATE balances SET pts = pts - $2, updated_at = now()
-        WHERE user_id = $1 AND pts >= $2`,
-      [args.userId, cost],
-    );
-    if (charged.rowCount === 0) {
-      return { ok: false, reason: "insufficient-funds" };
-    }
-
-    /* ── 6. Record ──────────────────────────────────────────────────────── */
     /*
      * Their count, taken under the lock, so two presses of theirs in flight
-     * are numbered one after the other.
+     * are numbered one after the other — and so a first press is known to be
+     * one before anything is charged.
      */
     const countRes = await client.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM bids WHERE lot_id = $1 AND user_id = $2",
       [args.lotId, args.userId],
     );
     const count = (countRes.rows[0]?.n ?? 0) + 1;
+
+    /* ── 5. Charge the press ────────────────────────────────────────────── */
+    /*
+     * A first press also pays the lot's entry fee for the round it lands in
+     * (db/schema.sql, entry fees), once: later presses are the press alone.
+     * The round is the one settle() just judged this press in, not the one
+     * the client saw.
+     */
+    const cost = row.press_cost_pts;
+    const entryFee =
+      count === 1 ? Math.max(0, row.entry_fees_pts?.[live.round - 1] ?? 0) : 0;
+
+    /*
+     * `AND pts >= $2` does the check and the write in one statement. Read the
+     * balance first and then subtract, and two presses can both read "5", both
+     * pass, and both subtract — the classic overdraw. The CHECK (pts >= 0) on
+     * the table would catch it, but as a 500 rather than as this refusal.
+     */
+    const charged = await client.query(
+      `UPDATE balances SET pts = pts - $2, updated_at = now()
+        WHERE user_id = $1 AND pts >= $2`,
+      [args.userId, cost + entryFee],
+    );
+    if (charged.rowCount === 0) {
+      return { ok: false, reason: "insufficient-funds" };
+    }
+
+    /* ── 6. Record ──────────────────────────────────────────────────────── */
 
     /*
      * What was left on the bid clock at `now` — the instant settle() judged
@@ -246,12 +259,32 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
       [args.userId, -cost, String(bidRow.id), `${args.lotId} лотын товч`],
     );
 
+    // The entry fee, its own ledger row, once per person per lot.
+    if (entryFee > 0) {
+      await client.query(
+        `INSERT INTO ledger_entries (user_id, delta_pts, kind, ref_type, ref_id, memo)
+         VALUES ($1, $2, 'join_fee', 'lot', $3, $4)`,
+        [
+          args.userId,
+          -entryFee,
+          args.lotId,
+          `${args.lotId} лотод ${live.round}-р тойрогт орсон хураамж`,
+        ],
+      );
+    }
+
+    /*
+     * The entry, with what it cost: a cancelled lot refunds `join_fee_pts`
+     * along with the presses. A row already there (from a lot of the auction
+     * format) keeps its own figure — the guard trigger allows only
+     * `first_bid_at` to change.
+     */
     await client.query(
-      `INSERT INTO lot_participants (lot_id, user_id, entered_in_round, first_bid_at)
-       VALUES ($1, $2, $3, now())
+      `INSERT INTO lot_participants (lot_id, user_id, entered_in_round, join_fee_pts, first_bid_at)
+       VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (lot_id, user_id)
          DO UPDATE SET first_bid_at = COALESCE(lot_participants.first_bid_at, now())`,
-      [args.lotId, args.userId, live.round],
+      [args.lotId, args.userId, live.round, entryFee],
     );
 
     /*

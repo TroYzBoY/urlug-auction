@@ -18,7 +18,7 @@ export default function RulesPage() {
     <>
       <SiteHeader />
 
-      <main id="main" className="gutter pt-14 pb-8 md:pt-20">
+      <main id="main" className="gutter pt-28 pb-8 md:pt-36">
         <p className="eyebrow">{t.rules.eyebrow}</p>
         <h1
           className="display mt-5 text-[clamp(2.75rem,11vw,6rem)] text-ink"
@@ -70,6 +70,7 @@ export default function RulesPage() {
           y={20}
         >
           <Rule title={t.rules.pointsTitle} body={t.rules.pointsBody} />
+          <Rule title={t.rules.entryFeeTitle} body={t.rules.entryFeeBody} />
           <Rule title={t.rules.clocksEndTitle} body={t.rules.clocksEndBody} />
           <Rule title={t.rules.winnerTitle} body={t.rules.winnerBody} highlight />
         </Reveal>
