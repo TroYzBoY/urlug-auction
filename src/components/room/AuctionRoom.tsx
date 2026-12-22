@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Header } from "@/components/site/Header";
 import { RollingNumber } from "@/components/site/RollingNumber";
 import { LiveDot } from "@/components/lot/LotCard";
 import { LotPlate } from "@/components/lot/LotPlate";
-import { placeBid as submitBid } from "@/app/actions/bid";
+import type { BidResult } from "@/lib/api";
 import { ROUND_TIME_SCALE, TOTAL_ROUNDS } from "@/lib/auction";
 import { t } from "@/lib/copy";
 import { coverOf, type RoomState } from "@/lib/types";
@@ -22,6 +22,28 @@ import { useFocusMode } from "./useFocusMode";
 /** How often a room whose clock is out asks for the result, and for how long. */
 const CLOSING_ASK_MS = 1_500;
 const CLOSING_MAX_ASKS = 20;
+
+/**
+ * Sends one press. A plain request rather than a Server Function: Next runs a
+ * client's Server Functions one after another, so a quick second press used
+ * to wait for the first one's whole round trip (src/lib/press.ts).
+ */
+async function submitBid(
+  lotId: string,
+  idempotencyKey: string,
+): Promise<BidResult> {
+  try {
+    const res = await fetch(`/api/room/${encodeURIComponent(lotId)}/press`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey }),
+      cache: "no-store",
+    });
+    return (await res.json()) as BidResult;
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
 
 /** What the presser is told when the server turns a press down. */
 const REJECTION_COPY: Record<string, string> = {
@@ -62,15 +84,24 @@ export function AuctionRoom({
   const lot = state.lot;
   const [focus, setFocus] = useFocusMode();
 
-  // Only startTransition — never the pending flag. The button shows no
-  // loading state (the optimistic update is the feedback), so nothing reads it.
-  const [, startTransition] = useTransition();
   const [rejection, setRejection] = useState<string | null>(null);
+
+  /*
+   * The balance as the last press left it. Each answer carries it, so the room
+   * no longer re-renders the page to learn it. Kept against the balance the
+   * page was rendered with: a fresh render (a top-up elsewhere, a navigation)
+   * brings a new prop, and that wins.
+   */
+  const [pressed, setPressed] = useState<{ from: number; pts: number } | null>(
+    null,
+  );
+  const balance =
+    pressed && pressed.from === balancePts ? pressed.pts : balancePts;
 
   /*
    * Optimistic pressing: the press is applied on the click frame so the count,
    * the lead and the clock move immediately, and the network call follows.
-   * `submitBid` is a Server Function that charges and records it under a row
+   * `submitBid` asks the server, which charges and records it under a row
    * lock, so a rejection here is a real one, and rolls the press back.
    *
    * The idempotency key is generated once per attempt and travels with it. If
@@ -83,9 +114,10 @@ export function AuctionRoom({
     const idempotencyKey = crypto.randomUUID();
     setRejection(null);
 
-    startTransition(async () => {
-      const res = await submitBid(lot.id, idempotencyKey);
-      if (!res.ok) {
+    void submitBid(lot.id, idempotencyKey).then((res) => {
+      if (res.ok) {
+        setPressed({ from: balancePts, pts: res.balancePts });
+      } else {
         rollback(bidId);
         setRejection(REJECTION_COPY[res.reason] ?? t.room.rejectError);
       }
@@ -437,8 +469,13 @@ export function AuctionRoom({
             {!frozen &&
               !closing &&
               (focused ? (
-                <div className="short:min-h-28 flex min-h-48 flex-1 flex-col gap-2.5 lg:min-h-80">
-                  <div className="min-h-0 flex-1">
+                /*
+                  On a desktop nothing above this has a set height — the page
+                  scrolls — so the box takes its own: most of the screen, with
+                  a floor and a ceiling. On a phone it shares the screen.
+                */
+                <div className="short:min-h-28 flex min-h-48 flex-1 flex-col gap-2.5 lg:h-[clamp(20rem,58dvh,40rem)] lg:flex-none">
+                  <div className="relative min-h-0 flex-1">
                     <BidClock
                       endsAt={state.bidClockEndsAt}
                       totalMs={bidClockTotalMs}
@@ -585,7 +622,7 @@ export function AuctionRoom({
                 isYourLead={isYourLead}
                 leaderName={leaderName}
                 canBid={canBid}
-                balancePts={balancePts}
+                balancePts={balance}
                 rejection={rejection}
                 onPress={attemptPress}
               />

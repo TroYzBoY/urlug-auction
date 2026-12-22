@@ -29,7 +29,7 @@ export interface Limit {
 export const LIMITS = {
   /*
    * ⚠ There are no bid buckets here any more. `bid` and `bidPerLot` were
-   * removed with the check in src/app/actions/bid.ts — a bidder in round 6's
+   * removed with the check in src/lib/press.ts — a bidder in round 6's
    * five-second clock can legitimately outrun a per-user limit, and being
    * refused at that moment is worse than the flood. The reasoning, and what to
    * reinstate first if it is ever needed, is in that file.

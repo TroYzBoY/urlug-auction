@@ -32,7 +32,7 @@ export function BidPanel({
    * Signed in, phone verified, not suspended.
    *
    * ⚠ A UX gate, not a control. The server re-checks all three on every press
-   * — see src/app/actions/bid.ts. What this buys is that a signed-out visitor
+   * — see src/lib/press.ts. What this buys is that a signed-out visitor
    * is shown a sign-in link instead of a button that fails.
    */
   canBid: boolean;

@@ -53,6 +53,28 @@ test("registering asks for a code and signs the bidder in", async ({ page }) => 
   await expect(page.getByText(/99117777/)).toBeVisible();
 });
 
+test("any 8-digit number registers, a +976 in front included", async ({
+  page,
+}) => {
+  await page.goto("/register");
+  await page.getByLabel(/^Овог$/).fill("Должин");
+  await page.getByLabel(/^Нэр$/).fill("Сарнай");
+  // An ONDO-style number: neither 8 nor 9 in front, which used to be refused.
+  await page.getByLabel(/Утасны дугаар/).fill("+976 6011 7777");
+  await page.getByLabel(/^И-мэйл$/).fill("sarnai@example.com");
+  await page.getByLabel(/^Нууц үг$/).fill("test-password-123");
+  await page.getByLabel(/Нууц үгээ давтах/).fill("test-password-123");
+  await chooseDate(
+    page.getByRole("group", { name: "Төрсөн огноо" }),
+    "1995-06-15",
+  );
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Бүртгүүлэх/ }).click();
+
+  await expect(page.getByLabel(/Баталгаажуулах код/)).toBeVisible();
+  await expect(page.getByText(/60117777/)).toBeVisible();
+});
+
 /*
  * `p[role="alert"]`, not getByRole("alert").
  *

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   firstError,
+  NO_REASON,
+  adminCreateUserSchema,
+  bonusSchema,
+  designateSchema,
   loginSchema,
+  lotControlSchema,
   lotSchema,
+  rescheduleSchema,
+  userStatusSchema,
   registerSchema,
   resetCodeSchema,
   resetPasswordSchema,
@@ -101,6 +108,26 @@ describe("registerSchema", () => {
     });
     expect(parsed.success).toBe(false);
     expect(parsed.error!.issues[0]!.path).toEqual(["password"]);
+  });
+
+  it("takes an 8-digit number whatever it begins with", () => {
+    for (const phone of ["60112233", "70112233", "88112233", "99112233"]) {
+      const parsed = registerSchema.safeParse({ ...VALID, phone });
+      expect(parsed.success && parsed.data.phone).toBe(phone);
+    }
+  });
+
+  it("drops a +976 country code, so one number is one account", () => {
+    for (const phone of ["+976 9911 2233", "976-9911-2233", "0097699112233"]) {
+      const parsed = registerSchema.safeParse({ ...VALID, phone });
+      expect(parsed.success && parsed.data.phone).toBe("99112233");
+    }
+  });
+
+  it("still refuses what is not an 8-digit number", () => {
+    for (const phone of ["9911223", "991122334", "9911 22ab", ""]) {
+      expect(registerSchema.safeParse({ ...VALID, phone }).success).toBe(false);
+    }
   });
 
   it("normalises a spaced phone number rather than rejecting it", () => {
@@ -369,6 +396,76 @@ describe("lotSchema", () => {
         ...MINIMAL,
         estimateLowPts: 1200,
         estimateHighPts: 900,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("the admin desk asks for nothing it can do without", () => {
+  it("takes a lot control, a status change and a choice with no reason", () => {
+    expect(lotControlSchema.parse({ lotId: "001", reason: null }).reason).toBe(
+      NO_REASON,
+    );
+    expect(lotControlSchema.parse({ lotId: "001", reason: "  " }).reason).toBe(
+      NO_REASON,
+    );
+    expect(
+      userStatusSchema.parse({ userId: 3, status: "suspended", reason: "" })
+        .reason,
+    ).toBe(NO_REASON);
+    expect(
+      designateSchema.safeParse({ lotId: "001", winnerUserId: 3, note: "" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("gives free points with only the amount", () => {
+    expect(bonusSchema.parse({ userId: 3, deltaPts: 25, memo: "" }).memo).toBe(
+      "Урамшуулал",
+    );
+    // The amount is the action itself; there is nothing to give without it.
+    expect(
+      bonusSchema.safeParse({ userId: 3, deltaPts: Number(""), memo: "" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("moves an opening with no time given", () => {
+    expect(rescheduleSchema.parse({ lotId: "001", opensAt: "" }).opensAt).toBe(
+      "",
+    );
+    expect(
+      rescheduleSchema.safeParse({ lotId: "001", opensAt: "маргааш" }).success,
+    ).toBe(false);
+  });
+
+  it("opens an account from a phone number alone", () => {
+    const parsed = adminCreateUserSchema.parse({
+      familyName: "",
+      name: null,
+      phone: "6611 2233",
+      password: "",
+      dateOfBirth: "",
+      consent: true,
+    });
+    expect(parsed).toMatchObject({
+      familyName: "",
+      name: "",
+      phone: "66112233",
+      password: "",
+      dateOfBirth: "",
+    });
+  });
+
+  it("still holds what is typed to the sign-up rules", () => {
+    const base = { phone: "66112233", consent: true };
+    expect(
+      adminCreateUserSchema.safeParse({ ...base, password: "short" }).success,
+    ).toBe(false);
+    expect(
+      adminCreateUserSchema.safeParse({
+        ...base,
+        dateOfBirth: `${new Date().getFullYear() - 10}-01-01`,
       }).success,
     ).toBe(false);
   });

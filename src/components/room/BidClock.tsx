@@ -64,10 +64,14 @@ export function BidClock({
   return (
     <div
       data-final={final || undefined}
-      className={`bid-clock border-line bg-surface relative isolate flex flex-col overflow-hidden border px-4 transition-all duration-300 md:px-6 ${
+      className={`bid-clock border-line bg-surface isolate flex flex-col overflow-hidden border px-4 transition-all duration-300 md:px-6 ${
         focus
-          ? "[container-type:size] h-full justify-center py-3"
-          : "short:py-3 justify-between py-3.5 md:py-6"
+          ? // Fills its box by position, not by `h-full`: a percentage height
+            // needs a parent with a set height, and in a flex column it often
+            // has none — the clock then sized to nothing, and a size
+            // container cannot grow from what is inside it.
+            "[container-type:size] absolute inset-0 justify-center py-3"
+          : "short:py-3 relative justify-between py-3.5 md:py-6"
       }`}
     >
       {/* Warm bloom behind the numerals; intensifies with urgency. */}

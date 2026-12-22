@@ -70,10 +70,16 @@ export async function getRoomState(
  *
  * Kept exported from here because `BidPanel` and `AuctionRoom` import it, and
  * the real implementation now lives behind a Server Function — see
- * `src/app/actions/bid.ts`.
+ * `src/lib/press.ts`.
  */
 export type BidResult =
-  | { ok: true; /** The presser's count after it. */ count: number }
+  | {
+      ok: true;
+      /** The presser's count after it. */
+      count: number;
+      /** What the presser holds after paying for it. */
+      balancePts: number;
+    }
   | {
       ok: false;
       reason:

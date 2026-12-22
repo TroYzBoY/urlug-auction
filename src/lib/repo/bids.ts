@@ -57,6 +57,8 @@ export type PlaceBidOutcome =
       round: number;
       bid: Bid;
       duplicate: boolean;
+      /** The presser's balance after the press (unchanged for a duplicate). */
+      balancePts: number;
     }
   | { ok: false; reason: BidRejection };
 
@@ -123,11 +125,16 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
     );
     const prior = existing.rows[0];
     if (prior) {
+      const held = await client.query<{ pts: number }>(
+        "SELECT pts FROM balances WHERE user_id = $1",
+        [args.userId],
+      );
       return {
         ok: true,
         count: prior.points,
         round: prior.round,
         duplicate: true,
+        balancePts: held.rows[0]?.pts ?? 0,
         bid: {
           id: String(prior.id),
           paddle: prior.paddle,
@@ -219,9 +226,10 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
      * pass, and both subtract — the classic overdraw. The CHECK (pts >= 0) on
      * the table would catch it, but as a 500 rather than as this refusal.
      */
-    const charged = await client.query(
+    const charged = await client.query<{ pts: number }>(
       `UPDATE balances SET pts = pts - $2, updated_at = now()
-        WHERE user_id = $1 AND pts >= $2`,
+        WHERE user_id = $1 AND pts >= $2
+        RETURNING pts`,
       [args.userId, cost + entryFee],
     );
     if (charged.rowCount === 0) {
@@ -365,6 +373,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
       count,
       round: live.round,
       duplicate: false,
+      balancePts: charged.rows[0]!.pts,
       bid: {
         id: String(bidRow.id),
         paddle: args.paddle,

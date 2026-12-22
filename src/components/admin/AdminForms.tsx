@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
-  adjustBalanceAction,
   cancelAuctionAction,
   closeAuctionAction,
   createLotAction,
@@ -11,7 +10,6 @@ import {
   designateWinnerAction,
   grantBonusAction,
   markContactHandledAction,
-  recordPaymentAction,
   rescheduleAction,
   setUserRoleAction,
   setUserStatusAction,
@@ -23,7 +21,6 @@ import { DateSelect } from "@/components/site/DateSelect";
 import {
   MAX_BID_CLOCK_SEC,
   MAX_ROUND_MIN,
-  POINT_MNT,
   ROUNDS,
   totalMinutes,
   type RoundSpec,
@@ -32,7 +29,7 @@ import { t } from "@/lib/copy";
 import { estimateText, pts } from "@/lib/format";
 import { parseHouseTime } from "@/lib/house-time";
 import type { Lot, LotCategory } from "@/lib/types";
-import { MAX_BONUS_PTS, MAX_PAYMENT_MNT } from "@/lib/validation";
+import { MAX_BONUS_PTS } from "@/lib/validation";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -1056,8 +1053,6 @@ export function AuctionControls({
           </p>
           <input
             name="reason"
-            required
-            minLength={4}
             placeholder={t.admin.reasonPlaceholder}
             className={field}
           />
@@ -1074,8 +1069,6 @@ export function AuctionControls({
           </p>
           <input
             name="reason"
-            required
-            minLength={4}
             placeholder={t.admin.reasonPlaceholder}
             className={field}
           />
@@ -1225,8 +1218,6 @@ export function WinnerPicker({
 
         <input
           name="note"
-          required
-          minLength={4}
           placeholder={t.admin.winnerNotePlaceholder}
           className={field}
         />
@@ -1320,8 +1311,6 @@ export function CreateUserForm() {
         <Labelled label={t.auth.familyName}>
           <input
             name="familyName"
-            required
-            minLength={2}
             maxLength={80}
             autoComplete="off"
             className={field}
@@ -1330,8 +1319,6 @@ export function CreateUserForm() {
         <Labelled label={t.auth.name}>
           <input
             name="name"
-            required
-            minLength={2}
             maxLength={80}
             autoComplete="off"
             className={field}
@@ -1360,12 +1347,10 @@ export function CreateUserForm() {
           <input
             name="password"
             type="text"
-            required
-            minLength={8}
             maxLength={200}
             autoComplete="off"
             spellCheck={false}
-            placeholder={t.auth.passwordHint}
+            placeholder={t.admin.passwordAuto}
             className={field}
           />
         </Labelled>
@@ -1375,7 +1360,7 @@ export function CreateUserForm() {
         <input
           name="consent"
           type="checkbox"
-          required
+          defaultChecked
           className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
         />
         <span>{t.admin.userConsent}</span>
@@ -1399,8 +1384,6 @@ export function CreateUserForm() {
 
 /* ── User control ────────────────────────────────────────────────────────── */
 
-/** One per payment attempt — see `recordPayment` for what it protects. */
-const newPaymentKey = () => crypto.randomUUID();
 
 export function UserControls({
   userId,
@@ -1419,45 +1402,10 @@ export function UserControls({
     setUserRoleAction,
     IDLE,
   );
-  const [adjustState, adjustAction] = useActionState<AdminState, FormData>(
-    adjustBalanceAction,
-    IDLE,
-  );
   const [bonusState, bonusAction] = useActionState<AdminState, FormData>(
     grantBonusAction,
     IDLE,
   );
-
-  /*
-   * The key is in the form when it is submitted, so a double tap sends the same
-   * key twice and the server credits once. It is replaced only once a payment
-   * is on the books; a refusal recorded nothing, so the key has nothing to
-   * collide with when the corrected form is sent again.
-   */
-  const [paymentKey, setPaymentKey] = useState(newPaymentKey);
-  const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank">("cash");
-  const [paymentState, paymentAction] = useActionState<AdminState, FormData>(
-    async (prev, formData) => {
-      const next = await recordPaymentAction(prev, formData);
-      if (next.status === "ok") {
-        setPaymentKey(newPaymentKey());
-        // Controlled, so the form's own reset leaves it — and an amount still
-        // sitting in the box is one tap from being paid in twice.
-        setPaymentAmount("");
-      }
-      return next;
-    },
-    IDLE,
-  );
-  const amountMnt = Number(paymentAmount);
-  const paymentPoints =
-    paymentAmount !== "" &&
-    Number.isInteger(amountMnt) &&
-    amountMnt > 0 &&
-    amountMnt % POINT_MNT === 0
-      ? amountMnt / POINT_MNT
-      : null;
 
   const [open, setOpen] = useState(false);
 
@@ -1488,8 +1436,6 @@ export function UserControls({
         </select>
         <input
           name="reason"
-          required
-          minLength={4}
           placeholder={t.admin.reasonPlaceholder}
           className={`${field} h-8 text-xs`}
         />
@@ -1521,79 +1467,11 @@ export function UserControls({
         </select>
         <input
           name="reason"
-          required
-          minLength={4}
           placeholder={t.admin.reasonPlaceholder}
           className={`${field} h-8 text-xs`}
         />
         <Submit label={t.admin.applyRole} danger />
         <Result state={roleState} />
-      </form>
-
-      {/*
-        Money that was paid. First of the three money forms, because it is the
-        one a desk uses every day, and in tögrög, because that is the figure on
-        the receipt or the bank statement. The points it will credit are shown
-        as it is typed, so a slipped zero is visible before it is sent.
-      */}
-      <form
-        action={paymentAction}
-        className="border-line flex flex-col gap-2 border-t pt-3"
-      >
-        <input type="hidden" name="userId" value={userId} />
-        <input type="hidden" name="idempotencyKey" value={paymentKey} />
-        <p className="eyebrow text-olive">{t.admin.recordPayment}</p>
-        <p className="text-muted text-[0.625rem] leading-relaxed">
-          {t.admin.paymentNote(POINT_MNT)}
-        </p>
-        <input
-          name="amountMnt"
-          type="number"
-          min={POINT_MNT}
-          max={MAX_PAYMENT_MNT}
-          step={POINT_MNT}
-          required
-          value={paymentAmount}
-          onChange={(e) => setPaymentAmount(e.target.value)}
-          placeholder={t.admin.paymentAmountPlaceholder}
-          className={`${field} h-8 text-xs`}
-        />
-        {paymentPoints !== null && (
-          <p data-numerals className="text-ink-soft text-xs">
-            {t.admin.paymentPoints(paymentPoints)}
-          </p>
-        )}
-        <select
-          name="method"
-          value={paymentMethod}
-          onChange={(e) =>
-            setPaymentMethod(e.target.value === "bank" ? "bank" : "cash")
-          }
-          className={`${field} h-8 text-xs`}
-        >
-          <option value="cash">{t.admin.paymentMethodCash}</option>
-          <option value="bank">{t.admin.paymentMethodBank}</option>
-        </select>
-        <input
-          name="providerRef"
-          required={paymentMethod === "bank"}
-          maxLength={100}
-          spellCheck={false}
-          placeholder={
-            paymentMethod === "bank"
-              ? t.admin.paymentRefBank
-              : t.admin.paymentRefCash
-          }
-          className={`${field} h-8 text-xs`}
-        />
-        <input
-          name="memo"
-          maxLength={200}
-          placeholder={t.admin.paymentMemoPlaceholder}
-          className={`${field} h-8 text-xs`}
-        />
-        <Submit label={t.admin.applyPayment} />
-        <Result state={paymentState} />
       </form>
 
       {/*
@@ -1626,39 +1504,12 @@ export function UserControls({
         />
         <input
           name="memo"
-          required
-          minLength={4}
+          maxLength={200}
           placeholder={t.admin.bonusMemoPlaceholder}
           className={`${field} h-8 text-xs`}
         />
         <Submit label={t.admin.applyBonus} />
         <Result state={bonusState} />
-      </form>
-
-      <form
-        action={adjustAction}
-        className="border-line flex flex-col gap-2 border-t pt-3"
-      >
-        <input type="hidden" name="userId" value={userId} />
-        <p className="text-muted text-[0.625rem] leading-relaxed">
-          {t.admin.adjustNote}
-        </p>
-        <input
-          name="deltaPts"
-          type="number"
-          required
-          placeholder="±оноо"
-          className={`${field} h-8 text-xs`}
-        />
-        <input
-          name="memo"
-          required
-          minLength={4}
-          placeholder={t.admin.memoPlaceholder}
-          className={`${field} h-8 text-xs`}
-        />
-        <Submit label={t.admin.applyAdjust} />
-        <Result state={adjustState} />
       </form>
 
       <button

@@ -55,10 +55,10 @@ if (role !== "admin" && role !== "bidder") {
   process.exit(1);
 }
 
-if (!phone || !/^[89]\d{7}$/.test(phone)) {
+if (!phone || !/^\d{8}$/.test(phone)) {
   console.error(
     "Usage: npm run db:make-admin -- --phone 99112233 [--create --password ...]\n" +
-      "The phone must be 8 digits starting 8 or 9 — the same format the sign-up\n" +
+      "The phone must be 8 digits — the same format the sign-up\n" +
       "form accepts, because this account signs in through that form.",
   );
   process.exit(1);

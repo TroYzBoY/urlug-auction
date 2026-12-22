@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { t } from "@/lib/copy";
+import { wallClock } from "@/lib/format";
 import type { Bid } from "@/lib/types";
 
 /** Who the lot went to. */
@@ -66,14 +67,6 @@ export function BidFeed({
               {winner.name}
             </span>
           </div>
-          {winningBid && (
-            <p
-              data-numerals
-              className="text-ink shrink-0 text-sm font-semibold"
-            >
-              {t.room.times(winningBid.points)}
-            </p>
-          )}
         </div>
       )}
 
@@ -120,11 +113,12 @@ export function BidFeed({
                   )}
                 </div>
 
+                {/* When, not how many: nobody's count of presses is shown. */}
                 <p
                   data-numerals
-                  className="text-ink shrink-0 text-right text-sm font-medium"
+                  className="text-muted shrink-0 text-right text-xs"
                 >
-                  {t.room.pressNo(bid.points)}
+                  {wallClock(bid.at)}
                 </p>
               </motion.li>
             ))}

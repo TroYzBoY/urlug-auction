@@ -479,12 +479,17 @@ export async function createUserAction(
     return { status: "error", message: firstError(parsed.error) };
   }
 
+  // Nothing but the phone has to be typed: the rest is filled in here.
+  const { phone } = parsed.data;
+  const name = parsed.data.name || `Хэрэглэгч ${phone.slice(-4)}`;
+  const password = parsed.data.password || generatedPassword();
+
   const created = await createUser({
     familyName: parsed.data.familyName,
-    name: parsed.data.name,
-    phone: parsed.data.phone,
-    passwordHash: await hashPassword(parsed.data.password),
-    dateOfBirth: parsed.data.dateOfBirth,
+    name,
+    phone,
+    passwordHash: await hashPassword(password),
+    dateOfBirth: parsed.data.dateOfBirth || null,
     termsVersion: TERMS_VERSION,
     consents: REGISTRATION_CONSENTS,
     ip: who.ip,
@@ -507,7 +512,23 @@ export async function createUserAction(
     actorId: who.id,
   });
   refresh();
-  return { status: "ok", message: t.admin.userCreated(created.paddle) };
+  return {
+    status: "ok",
+    // A generated password is shown this once, for the admin to pass on.
+    message: parsed.data.password
+      ? t.admin.userCreated(created.paddle)
+      : t.admin.userCreatedWithPassword(created.paddle, password),
+  };
+}
+
+/**
+ * A password for an account opened without one: ten characters a person can
+ * read out over the phone — no 0/O or 1/l/I to mistake for each other.
+ */
+function generatedPassword(): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
 }
 
 /**

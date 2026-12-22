@@ -76,8 +76,11 @@ export interface CreateUserArgs {
    */
   email?: string | null;
   passwordHash: string;
-  /** ISO yyyy-mm-dd. Validated as 18+ before it reaches here. */
-  dateOfBirth: string;
+  /**
+   * ISO yyyy-mm-dd, validated as 18+ before it reaches here. Null only for an
+   * account an admin opened without one.
+   */
+  dateOfBirth: string | null;
   termsVersion: string;
   /** Every document accepted at registration, recorded individually. */
   consents: readonly { document: string; version: string }[];
@@ -195,11 +198,15 @@ export async function createUser(
         [userId, consent.document, consent.version, args.ip],
       );
     }
-    await client.query(
-      `INSERT INTO consents (user_id, document, version, ip)
-       VALUES ($1, 'age', $2, $3)`,
-      [userId, args.dateOfBirth, args.ip],
-    );
+    // The age statement is the date of birth they gave. An account an admin
+    // opened without one has none to record.
+    if (args.dateOfBirth) {
+      await client.query(
+        `INSERT INTO consents (user_id, document, version, ip)
+         VALUES ($1, 'age', $2, $3)`,
+        [userId, args.dateOfBirth, args.ip],
+      );
+    }
 
     await record(client, {
       actorUserId: args.createdBy ?? userId,

@@ -22,20 +22,20 @@ import { MINIMUM_AGE, isOldEnough } from "./legal";
 const MINIMUM_AGE_MESSAGE = `Дуудлага худалдаанд оролцохын тулд ${MINIMUM_AGE} нас хүрсэн байх ёстой.`;
 
 /*
- * Mongolian mobile numbers are 8 digits and begin 8 or 9. Stored normalised —
- * spaces stripped, no country code — so "9911 2233" and "99112233" cannot
- * become two accounts for one person, which is the multi-account rule failing
- * before anyone even tries to break it.
+ * Mongolian numbers are 8 digits, whatever they begin with — every operator's
+ * prefixes (6, 7, 8, 9 …) are taken, since the SMS gateway reaches them all.
+ * Stored normalised — spaces, dashes and brackets stripped, a +976 / 976
+ * country code dropped — so "9911 2233", "+976 9911-2233" and "99112233"
+ * cannot become three accounts for one person, which is the multi-account
+ * rule failing before anyone even tries to break it.
  */
 export const phoneSchema = z
   .string()
   .trim()
-  .transform((v) => v.replace(/[\s-]/g, ""))
-  .pipe(
-    z
-      .string()
-      .regex(/^[89]\d{7}$/, "Утасны дугаар 8 оронтой, 8 эсвэл 9-өөр эхэлнэ."),
-  );
+  .transform((v) =>
+    v.replace(/[\s\-().]/g, "").replace(/^(?:\+|00)?976(?=\d{8}$)/, ""),
+  )
+  .pipe(z.string().regex(/^\d{8}$/, "Утасны дугаар 8 оронтой байна."));
 
 /*
  * Email — where a forgotten password is recovered, and nothing else. Stored
@@ -438,59 +438,59 @@ export const lotSchema = z
   });
 
 /*
- * A reason is REQUIRED on every destructive control. The audit row without one
- * answers "what happened" but not "why", and the second question is the one
- * asked when a bidder disputes a lot that an operator stopped.
+ * A reason, note or memo an admin may leave empty — nothing on the admin desk
+ * has to be typed for an action to go through. A form sends "" for an empty
+ * box and null for one it does not have; both read as `fallback`, which is
+ * what the audit row or the wallet line then says.
  */
+const adminNote = (fallback: string, max = 500) =>
+  z
+    .preprocess(
+      (v) => (typeof v === "string" ? v : ""),
+      z.string().trim().max(max, "Тайлбар хэт урт байна."),
+    )
+    .transform((v) => v || fallback);
+
+/** What an audit row says when the admin gave no reason. */
+export const NO_REASON = "Тайлбаргүй";
+
 export const lotControlSchema = z.object({
   lotId: z.string().trim().min(1).max(32),
-  reason: z
-    .string()
-    .trim()
-    .min(4, "Шалтгааныг бичнэ үү.")
-    .max(500),
+  reason: adminNote(NO_REASON),
 });
 
 /*
  * Choosing a running lot's winner in advance, or with no winner, taking that
- * back. The note is required for a choice — it can pass over the last presser,
- * and the audit row has to carry the reason it was made at the moment it was
- * made — and not for withdrawing one.
+ * back. The note is optional either way.
  */
-export const designateSchema = z
-  .object({
-    lotId: z.string().trim().min(1).max(32),
-    winnerUserId: z.number().int().positive().nullable(),
-    note: z.string().trim().max(500).optional(),
-  })
-  .refine((v) => v.winnerUserId === null || (v.note?.length ?? 0) >= 4, {
-    message: "Тайлбар бичнэ үү.",
-    path: ["note"],
-  });
+export const designateSchema = z.object({
+  lotId: z.string().trim().min(1).max(32),
+  winnerUserId: z.number().int().positive().nullable(),
+  note: adminNote(""),
+});
 
+/* An empty time moves the opening to an hour from now (`rescheduleAuction`). */
 export const rescheduleSchema = z.object({
   lotId: z.string().trim().min(1).max(32),
-  opensAt: houseTimeSchema("Хугацаа буруу байна."),
+  opensAt: z.preprocess(
+    (v) => (typeof v === "string" ? v : ""),
+    z
+      .string()
+      .trim()
+      .pipe(z.union([z.literal(""), houseTimeSchema("Хугацаа буруу байна.")])),
+  ),
 });
 
 export const userStatusSchema = z.object({
   userId: z.number().int().positive(),
   status: z.enum(["active", "suspended", "closed"]),
-  reason: z
-    .string()
-    .trim()
-    .min(4, "Шалтгааныг бичнэ үү.")
-    .max(500),
+  reason: adminNote(NO_REASON),
 });
 
 export const userRoleSchema = z.object({
   userId: z.number().int().positive(),
   role: z.enum(["bidder", "admin"]),
-  reason: z
-    .string()
-    .trim()
-    .min(4, "Шалтгааныг бичнэ үү.")
-    .max(500),
+  reason: adminNote(NO_REASON),
 });
 
 /**
@@ -525,11 +525,7 @@ export const bonusSchema = z.object({
       MAX_BONUS_PTS,
       `Нэг удаад дээд тал нь ${MAX_BONUS_PTS} оноо бэлэглэнэ.`,
     ),
-  memo: z
-    .string()
-    .trim()
-    .min(4, "Тайлбар бичнэ үү — хэрэглэгч мэдэгдэл дээрээ харна.")
-    .max(200),
+  memo: adminNote("Урамшуулал", 200),
 });
 
 export const adjustSchema = z.object({
@@ -559,12 +555,35 @@ export const adjustSchema = z.object({
  * account cannot exist without its consent rows (see `createUser`), and when
  * somebody else fills the form in, they are the only one who can vouch for it.
  */
+const formText = (v: unknown) => (typeof v === "string" ? v : "");
+
+/*
+ * Only the phone is needed — it is what the person signs in with. A name left
+ * empty is made from the number, a password left empty is generated and shown
+ * to the admin once, and a date of birth left empty is not recorded
+ * (`createUserAction`). The consent box comes ticked.
+ */
 export const adminCreateUserSchema = z.object({
-  familyName: familyNameSchema,
-  name: nameSchema,
+  familyName: z.preprocess(
+    formText,
+    z.string().trim().max(80, "Овог хэт урт байна."),
+  ),
+  name: z.preprocess(formText, z.string().trim().max(80, "Нэр хэт урт байна.")),
   phone: phoneSchema,
-  password: passwordSchema,
-  dateOfBirth: dateOfBirthSchema,
+  password: z.preprocess(
+    formText,
+    z
+      .string()
+      .max(200, "Нууц үг хэт урт байна.")
+      .refine(
+        (v) => v === "" || v.length >= 8,
+        "Нууц үг дор хаяж 8 тэмдэгт байна.",
+      ),
+  ),
+  dateOfBirth: z.preprocess(
+    formText,
+    z.string().trim().pipe(z.union([z.literal(""), dateOfBirthSchema])),
+  ),
   consent: z.literal(true, {
     message: "Хэрэглэгч дүрэм, нөхцөлийг зөвшөөрсөн гэдгийг тэмдэглэнэ үү.",
   }),

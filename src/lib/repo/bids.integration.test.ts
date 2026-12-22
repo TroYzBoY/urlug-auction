@@ -99,6 +99,8 @@ describe("the happy path", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.count).toBe(1);
+    // The room shows this without re-rendering the page to learn it.
+    expect(res.balancePts).toBe(997);
 
     expect(await lot()).toEqual({
       current_pts: 1,
@@ -388,10 +390,11 @@ describe("the charge", () => {
       balancePts: 50,
     });
 
-    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    const first = await placeBid(args({ userId: user.id, paddle: user.paddle }));
     await placeBid(args({ userId: user.id, paddle: user.paddle }));
 
     // Round 3's fee, 7, with the first press only: 50 − (2 + 7) − 2.
+    expect(first.ok && first.balancePts).toBe(41);
     expect(await balanceOf(user.id)).toBe(39);
     const rows = await query<{ kind: string; delta_pts: number }>(
       "SELECT kind, delta_pts FROM ledger_entries WHERE user_id = $1 ORDER BY id",
@@ -512,6 +515,8 @@ describe("idempotency", () => {
     if (retry.ok) {
       expect(retry.duplicate).toBe(true);
       expect(retry.count).toBe(1);
+      // Charged once, so the retry reports the balance the first one left.
+      expect(retry.balancePts).toBe(999);
     }
 
     const bids = await query("SELECT 1 FROM bids WHERE lot_id = $1", [LOT]);

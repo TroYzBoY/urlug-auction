@@ -708,7 +708,8 @@ export async function rescheduleAuction(
     if (!auction) return { ok: false, reason: "not-found" };
     if (auction.bid_count > 0) return { ok: false, reason: "has-bids" };
 
-    const when = new Date(opensAt);
+    // An empty time is an hour from now, as for a new lot.
+    const when = opensAt ? new Date(opensAt) : defaultOpening();
     await writeSchedule(
       client,
       lotId,

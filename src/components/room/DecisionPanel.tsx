@@ -85,9 +85,6 @@ export function DecisionPanel({ bids }: { bids: readonly Bid[] }) {
                     {bid.isYou ? t.room.you : bid.name}
                   </span>
                 </span>
-                <span data-numerals className="shrink-0 font-semibold">
-                  {t.room.times(bid.points)}
-                </span>
               </li>
             ))}
           </ol>

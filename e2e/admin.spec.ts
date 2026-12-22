@@ -252,7 +252,7 @@ test("an admin opens an account for somebody, and it signs straight in", async (
   });
 });
 
-test("an admin records a cash payment and the bidder's points rise", async ({
+test("an admin gives free points with only the amount typed", async ({
   page,
 }) => {
   await makeBidder("99110014", "Т-214", 0);
@@ -263,17 +263,39 @@ test("an admin records a cash payment and the bidder's points rise", async ({
   const row = page.getByRole("row", { name: /Т-214/ });
   await row.getByRole("button", { name: "Удирдах" }).click();
 
-  await row.getByPlaceholder("Дүн (₮)").fill("50000");
-  // What will be credited, shown before it is sent — the check on a typo.
-  await expect(row.getByText("= 50 оноо")).toBeVisible();
-  await row.getByRole("button", { name: /^Бүртгэх$/ }).click();
+  // The free points are the only money control left; no payment, no correction.
+  await expect(row.getByPlaceholder("Дүн (₮)")).toHaveCount(0);
+  await expect(row.getByPlaceholder("±оноо")).toHaveCount(0);
 
-  await expect(row.getByText(/бүртгэгдэж 50 оноо нэмэгдлээ/)).toBeVisible({
+  await row.getByPlaceholder(/^Оноо \(1–/).fill("25");
+  await row.getByRole("button", { name: /^Бэлэглэх$/ }).click();
+
+  await expect(row.getByText(/25 оноо бэлэглэлээ/)).toBeVisible({
     timeout: 10_000,
   });
-  expect(await balanceFor("99110014")).toBe(50);
-  // Cleared, so the same payment is not one tap from being paid in twice.
-  await expect(row.getByPlaceholder("Дүн (₮)")).toHaveValue("");
+  expect(await balanceFor("99110014")).toBe(25);
+});
+
+test("an admin opens an account with nothing but a phone number", async ({
+  page,
+}) => {
+  const admin = await makeAdmin("99110016", "Т-216");
+  await signIn(page, admin);
+  await page.goto("/admin?tab=users");
+
+  await page.getByRole("button", { name: /Шинэ хэрэглэгч/ }).click();
+  await page.getByLabel(/Утасны дугаар/).fill("6611 2233");
+  await page.getByRole("button", { name: /Бүртгэл үүсгэх/ }).click();
+
+  // The password it made is shown once, and it signs the account in.
+  const message = page.getByText(/Бүртгэл үүслээ — паддл Т-.*Нууц үг: /);
+  await expect(message).toBeVisible({ timeout: 10_000 });
+  const password = /Нууц үг: ([a-z0-9]{10})/.exec(
+    (await message.textContent()) ?? "",
+  )![1]!;
+
+  await page.context().clearCookies();
+  await signIn(page, { phone: "66112233", password, paddle: "" });
 });
 
 test("an admin replaces a lot's photograph by uploading one, and the room shows it", async ({

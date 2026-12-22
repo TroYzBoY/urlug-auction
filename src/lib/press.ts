@@ -1,7 +1,5 @@
-"use server";
-
+import "server-only";
 import { headers } from "next/headers";
-import { refresh } from "next/cache";
 import { placeBid as placeBidInRepo } from "@/lib/repo/bids";
 import { publish } from "@/lib/realtime";
 import { currentUser, clientIpFrom } from "@/lib/session";
@@ -12,11 +10,17 @@ import type { BidResult } from "@/lib/api";
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- * PRESS A LOT'S BUTTON (named for the auction this used to be)
+ * PRESS A LOT'S BUTTON
  *
- * A Server Function, which is to say an HTTP endpoint with a nice calling
- * convention. Everything a browser can reach, curl can reach — so this
- * re-establishes from scratch what the client believed:
+ * Reached through `POST /api/room/[lotId]/press`, not a Server Function. Next
+ * dispatches a client's Server Functions one at a time, and each one used to
+ * re-render the whole page after it (`refresh()`): in a duel the second press
+ * queued behind the first one's page render and the button felt stuck. A plain
+ * request runs as soon as it is sent and carries back only its answer — the
+ * room itself moves over SSE, and the new balance comes in the answer.
+ *
+ * Everything a browser can reach, curl can reach — so this re-establishes from
+ * scratch what the client believed:
  *
  *   who you are        → the session cookie, never an argument
  *   which paddle       → the users row, never an argument
@@ -31,7 +35,7 @@ import type { BidResult } from "@/lib/api";
  * refused only when the lot has closed or the balance cannot cover it.
  * ─────────────────────────────────────────────────────────────────────────────
  */
-export async function placeBid(
+export async function pressLot(
   lotId: string,
   idempotencyKey: string,
 ): Promise<BidResult> {
@@ -130,14 +134,7 @@ export async function placeBid(
      */
     if (!result.duplicate) await publish(parsed.data.lotId);
 
-    /*
-     * The room updates over SSE, so the client does not need this. It refreshes
-     * the Server Components around the room — the header's balance, the
-     * catalogue's bid counts — which SSE does not touch.
-     */
-    refresh();
-
-    return { ok: true, count: result.count };
+    return { ok: true, count: result.count, balancePts: result.balancePts };
   } catch (err) {
     reportError(err, {
       event: "bid.error",
