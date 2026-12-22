@@ -94,6 +94,13 @@ function fields(formData: FormData) {
     entryFeesPts: [1, 2, 3, 4, 5, 6].map((round) =>
       Number(get(`entryFee${round}`) || 0),
     ),
+    // Likewise; an empty one keeps the house schedule for that round.
+    roundMinutes: [1, 2, 3, 4, 5, 6].map((round) =>
+      Number(get(`roundMin${round}`) || 0),
+    ),
+    roundClockSecs: [1, 2, 3, 4, 5, 6].map((round) =>
+      Number(get(`roundClock${round}`) || 0),
+    ),
     images: get("images") ?? "",
     opensAt: get("opensAt"),
   };

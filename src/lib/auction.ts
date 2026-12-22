@@ -125,16 +125,50 @@ export const ROUNDS: readonly RoundSpec[] = [
 
 export const TOTAL_ROUNDS = ROUNDS.length;
 
-/** 25+25+25+25+25+40 = 165 min = 2h 45m. Asserted by a test-free invariant. */
+/** 25+25+25+25+25+40 = 165 min = 2h 45m: the house schedule, before any lot changes it. */
 export const TOTAL_MINUTES = ROUNDS.reduce((m, r) => m + r.durationMin, 0);
 
-export function roundSpec(n: number): RoundSpec {
-  return ROUNDS[Math.min(Math.max(n, 1), TOTAL_ROUNDS) - 1];
+/** The longest a round may run or a bid clock may hold, as the admin form allows. */
+export const MAX_ROUND_MIN = 24 * 60;
+export const MAX_BID_CLOCK_SEC = 24 * 60 * 60;
+
+/**
+ * One lot's six rounds: the minutes each runs and the seconds on its bid clock,
+ * as the admin set them when listing it. A round left unset — or a lot listed
+ * before rounds could be set — keeps the house schedule above, so an old lot
+ * plays exactly as it always did.
+ */
+export function roundsOf(
+  minutes?: readonly (number | null | undefined)[] | null,
+  clockSecs?: readonly (number | null | undefined)[] | null,
+): RoundSpec[] {
+  const usable = (v: number | null | undefined) =>
+    typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
+  return ROUNDS.map((r, i) => ({
+    n: r.n,
+    durationMin: usable(minutes?.[i]) ?? r.durationMin,
+    bidClockSec: usable(clockSecs?.[i]) ?? r.bidClockSec,
+  }));
+}
+
+/** How long a sale on this schedule runs if the clocks are never cut short. */
+export function totalMinutes(rounds: readonly RoundSpec[] = ROUNDS): number {
+  return rounds.reduce((m, r) => m + r.durationMin, 0);
+}
+
+export function roundSpec(
+  n: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): RoundSpec {
+  return rounds[Math.min(Math.max(n, 1), TOTAL_ROUNDS) - 1];
 }
 
 /** Minutes from auction open to the start of round `n`. */
-export function roundStartMin(n: number): number {
-  return ROUNDS.slice(0, n - 1).reduce((m, r) => m + r.durationMin, 0);
+export function roundStartMin(
+  n: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): number {
+  return rounds.slice(0, n - 1).reduce((m, r) => m + r.durationMin, 0);
 }
 
 /**
@@ -147,13 +181,19 @@ export function roundStartMin(n: number): number {
  * added to "now" would push every subsequent boundary four seconds later, and
  * those errors accumulate across six rounds.
  */
-export function roundEndOffsetMs(n: number): number {
-  return (roundStartMin(n + 1) * 60_000) / ROUND_TIME_SCALE;
+export function roundEndOffsetMs(
+  n: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): number {
+  return (roundStartMin(n + 1, rounds) * 60_000) / ROUND_TIME_SCALE;
 }
 
 /** Length of round `n`'s bid clock in ms. Never scaled — see ROUND_TIME_SCALE. */
-export function bidClockMs(n: number): number {
-  return roundSpec(n).bidClockSec * 1000;
+export function bidClockMs(
+  n: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): number {
+  return roundSpec(n, rounds).bidClockSec * 1000;
 }
 
 export type Urgency = "calm" | "warm" | "hot";

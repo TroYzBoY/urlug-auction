@@ -165,7 +165,8 @@ test("an admin chooses an Instant winner while the lot runs, and it is announced
     expect((await page.goto(`/admin/lots/${LOT}`))?.status()).toBe(200);
 
     // Every presser, with how many times they pressed.
-    const pressers = page.getByRole("table").last();
+    // By name: the lot's edit form below has a table of its rounds too.
+    const pressers = page.getByRole("table", { name: "Оролцогчид" });
     await expect(pressers.getByRole("row")).toHaveCount(3);
     await expect(
       pressers.getByRole("row").filter({ hasText: "Т-292" }).getByRole("cell").nth(1),

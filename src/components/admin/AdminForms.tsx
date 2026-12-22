@@ -20,7 +20,14 @@ import {
 } from "@/app/actions/admin";
 import { LotCard } from "@/components/lot/LotCard";
 import { DateSelect } from "@/components/site/DateSelect";
-import { POINT_MNT } from "@/lib/auction";
+import {
+  MAX_BID_CLOCK_SEC,
+  MAX_ROUND_MIN,
+  POINT_MNT,
+  ROUNDS,
+  totalMinutes,
+  type RoundSpec,
+} from "@/lib/auction";
 import { t } from "@/lib/copy";
 import { estimateText, pts } from "@/lib/format";
 import { parseHouseTime } from "@/lib/house-time";
@@ -112,6 +119,8 @@ export interface LotFormValues {
   pressCostPts: number;
   /** The first-press fee by round, [round 1, …, round 6]; 0 for none. */
   entryFeesPts?: number[];
+  /** The lot's six rounds; absent on a new lot, which starts from the house's. */
+  rounds?: RoundSpec[];
   dimensions: string;
   condition: string;
   provenance: string;
@@ -230,6 +239,8 @@ interface LotDraft {
   provenance: string;
   opensAt: string;
   note: string;
+  /** What the round boxes add up to, for the total under them. */
+  totalMin: number;
 }
 
 const DRAFT_KEYS = [
@@ -256,7 +267,126 @@ function readDraft(form: HTMLFormElement): LotDraft {
     const value = data.get(key);
     draft[key] = typeof value === "string" ? value : "";
   }
+  draft.totalMin = ROUNDS.reduce((sum, house) => {
+    const typed = Number(data.get(`roundMin${house.n}`));
+    return sum + (typed > 0 ? typed : house.durationMin);
+  }, 0);
   return draft;
+}
+
+/**
+ * The lot's six rounds in one table: how long each runs, the bid clock a
+ * press resets it to, and what a first press in it pays.
+ *
+ * Filled in with the house schedule (or the lot's own), so a lot listed
+ * without touching it plays as every lot did before rounds could be set; a box
+ * cleared to empty falls back to the house value for that round. Fixed once the
+ * lot opens, like the press price: moving a boundary mid-sale would end a round
+ * bidders were told had time left.
+ */
+function RoundsField({
+  lot,
+  inputClass,
+  readOnly,
+  totalMin,
+}: {
+  lot?: LotFormValues;
+  inputClass: string;
+  readOnly: boolean;
+  totalMin: number;
+}) {
+  const start = lot?.rounds ?? ROUNDS;
+  const box = `${inputClass} h-9 min-w-[4.5rem] px-2`;
+  return (
+    <fieldset className="mt-5">
+      <legend className="eyebrow">{t.admin.rounds}</legend>
+      <p className="text-muted mt-1 text-xs">{t.admin.roundsNote}</p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead className="text-muted">
+            <tr>
+              <th scope="col" className="pr-2 pb-1 font-normal">
+                {t.admin.roundCol}
+              </th>
+              <th scope="col" className="pr-2 pb-1 font-normal">
+                {t.admin.roundMinutes}
+              </th>
+              <th scope="col" className="pr-2 pb-1 font-normal">
+                {t.admin.roundClock}
+              </th>
+              <th scope="col" className="pb-1 font-normal">
+                {t.admin.roundFee}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ROUNDS.map((house, i) => {
+              const name = t.admin.entryFeeRound(house.n);
+              return (
+                <tr key={house.n}>
+                  {/* The number alone: the column is headed «Тойрог», and
+                      the phone needs the width for the three boxes. */}
+                  <th
+                    scope="row"
+                    aria-label={name}
+                    className="text-ink pr-3 font-normal whitespace-nowrap"
+                    data-numerals
+                  >
+                    {house.n}
+                  </th>
+                  <td className="py-1 pr-2">
+                    <input
+                      name={`roundMin${house.n}`}
+                      type="number"
+                      min={1}
+                      max={MAX_ROUND_MIN}
+                      step={1}
+                      inputMode="numeric"
+                      readOnly={readOnly}
+                      defaultValue={start[i]?.durationMin ?? house.durationMin}
+                      placeholder={String(house.durationMin)}
+                      aria-label={`${name} · ${t.admin.roundMinutes}`}
+                      className={box}
+                    />
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input
+                      name={`roundClock${house.n}`}
+                      type="number"
+                      min={1}
+                      max={MAX_BID_CLOCK_SEC}
+                      step={1}
+                      inputMode="numeric"
+                      readOnly={readOnly}
+                      defaultValue={start[i]?.bidClockSec ?? house.bidClockSec}
+                      placeholder={String(house.bidClockSec)}
+                      aria-label={`${name} · ${t.admin.roundClock}`}
+                      className={box}
+                    />
+                  </td>
+                  <td className="py-1">
+                    <input
+                      name={`entryFee${house.n}`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      readOnly={readOnly}
+                      defaultValue={lot?.entryFeesPts?.[i] || ""}
+                      placeholder="0"
+                      aria-label={`${name} · ${t.admin.roundFee}`}
+                      className={box}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-muted mt-2 text-xs">{t.admin.roundsTotal(totalMin)}</p>
+    </fieldset>
+  );
 }
 
 /**
@@ -367,36 +497,12 @@ function LotFields({
           )
         )}
 
-        {/*
-          The fee a presser pays once, with their first press, by the round it
-          lands in. Fixed once the lot opens, like the press price: changing
-          it mid-sale would charge two people different prices for the same
-          way in.
-        */}
-        <fieldset className="mt-5">
-          <legend className="eyebrow">{t.admin.entryFees}</legend>
-          <p className="text-muted mt-1 text-xs">{t.admin.entryFeesNote}</p>
-          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {[1, 2, 3, 4, 5, 6].map((round) => (
-              <label key={round} className="block">
-                <span className="text-muted text-[0.6875rem]">
-                  {t.admin.entryFeeRound(round)}
-                </span>
-                <input
-                  name={`entryFee${round}`}
-                  type="number"
-                  min={0}
-                  step={1}
-                  inputMode="numeric"
-                  readOnly={scheduleLocked}
-                  defaultValue={lot?.entryFeesPts?.[round - 1] || ""}
-                  placeholder="0"
-                  className={`${locked} mt-1`}
-                />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <RoundsField
+          lot={lot}
+          inputClass={locked}
+          readOnly={scheduleLocked}
+          totalMin={draft?.totalMin ?? totalMinutes(lot?.rounds)}
+        />
 
         <ImagesField text={images} setText={setImages} />
 

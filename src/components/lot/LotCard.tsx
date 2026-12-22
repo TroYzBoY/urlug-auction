@@ -58,7 +58,7 @@ export function LotCard({
               ratio="aspect-[4/3]"
             />
           </ViewTransition>
-          {isLive && <BidClockBar lotId={lot.id} />}
+          {isLive && <BidClockBar lotId={lot.id} rounds={lot.rounds} />}
 
           {/* Tighter type and tracking at two-up. "Хүлээгдэж байна" is 15
               characters, and at the eyebrow's full 0.18em tracking it stretched

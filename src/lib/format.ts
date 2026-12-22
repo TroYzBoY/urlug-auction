@@ -57,9 +57,20 @@ export function coarseClock(remainingMs: number): string {
   return `${sec} сек`;
 }
 
-/** A round's bid clock as a human label: "5 мин", "30 сек". */
+/** A round's bid clock as a human label: "5 мин", "30 сек", "1 мин 30 сек". */
 export function bidClockLabel(sec: number): string {
-  return sec >= 60 ? `${sec / 60} мин` : `${sec} сек`;
+  if (sec < 60) return `${sec} сек`;
+  const min = Math.floor(sec / 60);
+  const rest = sec % 60;
+  return rest ? `${min} мин ${rest} сек` : `${min} мин`;
+}
+
+/** A length in minutes as "2 цаг 45 минут", "40 минут", "3 цаг". */
+export function minutesLabel(totalMin: number): string {
+  const hours = Math.floor(totalMin / 60);
+  const min = totalMin % 60;
+  if (!hours) return `${min} минут`;
+  return min ? `${hours} цаг ${min} минут` : `${hours} цаг`;
 }
 
 /**

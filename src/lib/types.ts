@@ -1,3 +1,5 @@
+import type { RoundSpec } from "./auction";
+
 /**
  * There is no state between the clock stopping and the result: the lot is sold
  * to its winner, or unsold, in the instant it closes.
@@ -64,6 +66,12 @@ export interface Lot {
    * Absent on a fixture, where it means none.
    */
   entryFeesPts?: number[];
+  /**
+   * This lot's six rounds as the admin set them: minutes each runs and the
+   * seconds on its bid clock (`roundsOf`). Absent on a fixture, where it means
+   * the house schedule.
+   */
+  rounds?: RoundSpec[];
   /**
    * Catalogue photographs, in gallery order. Position 0 is the cover — the one
    * a card in the grid shows.

@@ -1,7 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { transaction } from "../db";
-import { bidClockMs } from "../auction";
+import { bidClockMs, roundsOf } from "../auction";
 import { settle, type EngineState, type SettledState } from "../auction-engine";
 import { record } from "../audit";
 import { enqueue } from "./notifications";
@@ -72,6 +72,8 @@ interface AuctionRow {
   outcome: EngineState["outcome"];
   press_cost_pts: number;
   entry_fees_pts: number[];
+  round_minutes: number[] | null;
+  round_clock_secs: number[] | null;
 }
 
 export interface PlaceBidArgs {
@@ -94,7 +96,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
               (SELECT paddle FROM users WHERE id = a.designated_user_id)
                 AS designated_paddle,
               a.bid_clock_ends_at, a.outcome, l.press_cost_pts,
-              l.entry_fees_pts
+              l.entry_fees_pts, l.round_minutes, l.round_clock_secs
          FROM auctions a JOIN lots l ON l.id = a.lot_id
         WHERE a.lot_id = $1 FOR UPDATE OF a`,
       [args.lotId],
@@ -140,6 +142,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
 
     /* ── 3. Settle the clocks ───────────────────────────────────────────── */
     const now = Date.now();
+    const rounds = roundsOf(row.round_minutes, row.round_clock_secs);
     const live = settle(
       {
         opensAt: row.opens_at.getTime(),
@@ -149,6 +152,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
         designatedPaddle: row.designated_paddle,
         bidClockEndsAt: row.bid_clock_ends_at.getTime(),
         outcome: row.outcome,
+        rounds,
       },
       now,
     );
@@ -315,7 +319,7 @@ export async function placeBid(args: PlaceBidArgs): Promise<PlaceBidOutcome> {
         args.userId,
         args.paddle,
         live.round,
-        String(bidClockMs(live.round)),
+        String(bidClockMs(live.round, rounds)),
       ],
     );
 

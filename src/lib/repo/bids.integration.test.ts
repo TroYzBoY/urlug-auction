@@ -137,6 +137,30 @@ describe("the happy path", () => {
     expect(Number(auction!.ms_left)).toBeGreaterThan(290_000);
   });
 
+  it("resets the bid clock to the lot's own clock when the admin set one", async () => {
+    await seedRunningLot(url, {
+      lotId: LOT,
+      round: 3,
+      bidClockMsFromNow: 5_000,
+    });
+    await query(
+      "UPDATE lots SET round_clock_secs = '{300,180,42,30,15,5}' WHERE id = $1",
+      [LOT],
+    );
+    const user = await seedUser(url, { phone: "99110001", paddle: "Т-100" });
+
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+
+    const [auction] = await query<{ ms_left: number }>(
+      `SELECT EXTRACT(EPOCH FROM (bid_clock_ends_at - now())) * 1000 AS ms_left
+         FROM auctions WHERE lot_id = $1`,
+      [LOT],
+    );
+    // Round 3 of this lot is 42 seconds, not the house's 60.
+    expect(Number(auction!.ms_left)).toBeGreaterThan(40_000);
+    expect(Number(auction!.ms_left)).toBeLessThanOrEqual(42_000);
+  });
+
   it("records how much of the bid clock was left when the press landed", async () => {
     await seedRunningLot(url, { lotId: LOT, bidClockMsFromNow: 3_000 });
     const user = await seedUser(url, { phone: "99110001", paddle: "Т-100" });

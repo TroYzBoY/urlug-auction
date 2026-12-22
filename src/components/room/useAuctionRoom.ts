@@ -208,7 +208,9 @@ export function useAuctionRoom(
     // Their count after this press, counting presses still in flight.
     const points = (project(internal).yourCount ?? 0) + 1;
     const id = `local-${now}-${points}`;
-    const clockMs = roundSpec(internal.server.round).bidClockSec * 1000;
+    const clockMs =
+      roundSpec(internal.server.round, internal.server.lot.rounds).bidClockSec *
+      1000;
 
     /*
      * `serverNow()`, not `Date.now()` — the projected deadline is counted down
@@ -267,7 +269,7 @@ export function useAuctionRoom(
 
   const derived = useMemo(
     () => ({
-      spec: roundSpec(state.round),
+      spec: roundSpec(state.round, state.lot.rounds),
       roundsTotal: ROUNDS.length,
       isYourLead: viewerPaddle !== null && state.leader === viewerPaddle,
       /*
@@ -290,6 +292,7 @@ export function useAuctionRoom(
       state.bids,
       state.outcome,
       state.lot.winnerName,
+      state.lot.rounds,
       viewerPaddle,
     ],
   );

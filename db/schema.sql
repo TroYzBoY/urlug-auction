@@ -758,3 +758,22 @@ ALTER TABLE lots ADD COLUMN IF NOT EXISTS entry_fees_pts INT[] NOT NULL
 ALTER TABLE lots DROP CONSTRAINT IF EXISTS lots_entry_fees_check;
 ALTER TABLE lots ADD CONSTRAINT lots_entry_fees_check
   CHECK (cardinality(entry_fees_pts) = 6 AND 0 <= ALL (entry_fees_pts));
+
+-- ── Round schedule ───────────────────────────────────────────────────────────
+--
+-- How long each of a lot's six rounds runs (minutes) and the bid clock a press
+-- resets it to (seconds): round_minutes[1] / round_clock_secs[1] for round 1 …
+-- [6] for round 6. An admin sets them per lot; the defaults are the house
+-- schedule (src/lib/auction.ts ROUNDS), so a lot listed before this existed
+-- plays exactly as it did. Fixed once the lot opens, like its press price.
+--
+-- The clocks that are stored — auctions.bid_clock_ends_at and round_ends_at —
+-- are written from these, so the ticker's scan needs nothing new.
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS round_minutes INT[] NOT NULL
+  DEFAULT '{25,25,25,25,25,40}';
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS round_clock_secs INT[] NOT NULL
+  DEFAULT '{300,180,60,30,15,5}';
+ALTER TABLE lots DROP CONSTRAINT IF EXISTS lots_round_schedule_check;
+ALTER TABLE lots ADD CONSTRAINT lots_round_schedule_check
+  CHECK (cardinality(round_minutes) = 6 AND 0 < ALL (round_minutes)
+         AND cardinality(round_clock_secs) = 6 AND 0 < ALL (round_clock_secs));

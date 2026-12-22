@@ -1,6 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { getPool, transaction, tryAdvisoryLock } from "./db";
+import { roundsOf } from "./auction";
 import { settle, type EngineState } from "./auction-engine";
 import { persistSettlement } from "./repo/bids";
 import { closeBidding } from "./repo/award";
@@ -84,6 +85,12 @@ interface DueRow {
   outcome: EngineState["outcome"];
 }
 
+/** A due row re-read under its lock, with the lot's own schedule. */
+interface LockedRow extends DueRow {
+  round_minutes: number[] | null;
+  round_clock_secs: number[] | null;
+}
+
 /** The instant winner's paddle, beside the row it belongs to. */
 const DESIGNATED_PADDLE =
   "(SELECT paddle FROM users WHERE id = designated_user_id) AS designated_paddle";
@@ -124,10 +131,12 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
     try {
       const didChange = await transaction(async (client) => {
         // Re-read under the lock: the row may have moved since the scan.
-        const fresh = await client.query<DueRow>(
-          `SELECT lot_id, opens_at, round, current_pts, leader_paddle,
-                  ${DESIGNATED_PADDLE}, bid_clock_ends_at, outcome
-             FROM auctions WHERE lot_id = $1 FOR UPDATE`,
+        const fresh = await client.query<LockedRow>(
+          `SELECT a.lot_id, a.opens_at, a.round, a.current_pts, a.leader_paddle,
+                  ${DESIGNATED_PADDLE}, a.bid_clock_ends_at, a.outcome,
+                  l.round_minutes, l.round_clock_secs
+             FROM auctions a JOIN lots l ON l.id = a.lot_id
+            WHERE a.lot_id = $1 FOR UPDATE OF a`,
           [row.lot_id],
         );
         const r = fresh.rows[0];
@@ -142,6 +151,7 @@ export async function settleDueAuctions(now = Date.now()): Promise<string[]> {
             designatedPaddle: r.designated_paddle,
             bidClockEndsAt: r.bid_clock_ends_at.getTime(),
             outcome: r.outcome,
+            rounds: roundsOf(r.round_minutes, r.round_clock_secs),
           },
           now,
         );

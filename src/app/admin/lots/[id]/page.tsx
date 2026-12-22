@@ -125,7 +125,10 @@ export default async function AdminLotPage(
       {bidders.length > 0 && (
         <Panel heading={t.admin.biddersHeading} empty="—" isEmpty={false}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] border-collapse text-sm">
+            <table
+              aria-label={t.admin.biddersHeading}
+              className="w-full min-w-[36rem] border-collapse text-sm"
+            >
               <thead>
                 <tr className="border-line border-y text-left">
                   <th className="eyebrow py-3 pr-4 font-normal">
@@ -220,6 +223,7 @@ function formValues(lot: Lot): LotFormValues {
     estimateHighPts: lot.estimateHighPts,
     pressCostPts: lot.pressCostPts,
     entryFeesPts: lot.entryFeesPts,
+    rounds: lot.rounds,
     dimensions: lot.dimensions,
     condition: lot.condition,
     provenance: lot.provenance,

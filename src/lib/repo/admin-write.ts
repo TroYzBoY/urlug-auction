@@ -2,7 +2,13 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { transaction } from "../db";
 import { record } from "../audit";
-import { POINT_MNT, bidClockMs, roundEndOffsetMs } from "../auction";
+import {
+  POINT_MNT,
+  bidClockMs,
+  roundEndOffsetMs,
+  roundsOf,
+  type RoundSpec,
+} from "../auction";
 import { settle, type LiveOutcome, type Outcome } from "../auction-engine";
 import { persistSettlement } from "./bids";
 import { enqueue } from "./notifications";
@@ -69,6 +75,14 @@ export interface LotInput {
    * the lot opens, like the press price.
    */
   entryFeesPts: number[];
+  /**
+   * Minutes each round runs and seconds on each round's bid clock,
+   * [round 1, …, round 6]. 0 keeps the house schedule for that round. Fixed
+   * once the lot opens: moving a boundary mid-sale would end a round bidders
+   * were told had time left.
+   */
+  roundMinutes: number[];
+  roundClockSecs: number[];
   images: { url: string; alt: string }[];
   /** ISO timestamp. The auction's clocks are all derived from it. */
   opensAt: string;
@@ -109,6 +123,7 @@ async function writeSchedule(
   client: PoolClient,
   lotId: string,
   opensAt: Date,
+  rounds: readonly RoundSpec[],
 ): Promise<void> {
   // `current_pts` is the lot's total presses, so a lot not yet open has none.
   await client.query(
@@ -133,8 +148,8 @@ async function writeSchedule(
     [
       lotId,
       opensAt,
-      new Date(opensAt.getTime() + bidClockMs(1)),
-      new Date(opensAt.getTime() + roundEndOffsetMs(1)),
+      new Date(opensAt.getTime() + bidClockMs(1, rounds)),
+      new Date(opensAt.getTime() + roundEndOffsetMs(1, rounds)),
     ],
   );
 }
@@ -196,12 +211,15 @@ export async function createLot(
       const opensAt = input.opensAt
         ? new Date(input.opensAt)
         : defaultOpening();
+      // Stored resolved, so the row always says what the sale will do.
+      const rounds = roundsOf(input.roundMinutes, input.roundClockSecs);
 
       const inserted = await client.query(
         `INSERT INTO lots (id, code, title, maker, year, category, note, provenance,
                            condition, dimensions, estimate_low_pts, estimate_high_pts,
-                           opening_pts, press_cost_pts, starts_at, entry_fees_pts)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13,$14,$15)
+                           opening_pts, press_cost_pts, starts_at, entry_fees_pts,
+                           round_minutes, round_clock_secs)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13,$14,$15,$16,$17)
          ON CONFLICT (id) DO NOTHING`,
         [
           id,
@@ -219,12 +237,14 @@ export async function createLot(
           input.pressCostPts,
           opensAt,
           input.entryFeesPts,
+          rounds.map((r) => r.durationMin),
+          rounds.map((r) => r.bidClockSec),
         ],
       );
       if (inserted.rowCount === 0) return null;
 
       await writeImages(client, id, input.images);
-      await writeSchedule(client, id, opensAt);
+      await writeSchedule(client, id, opensAt, rounds);
 
       await record(client, {
         actorUserId: actor.id,
@@ -278,6 +298,7 @@ export async function updateLot(
     const title = input.title || fallbackTitle(code);
     // An opening time cleared on the form keeps the one stored.
     const opensAt = input.opensAt || auction.opens_at.toISOString();
+    const rounds = roundsOf(input.roundMinutes, input.roundClockSecs);
 
     await client.query(
       `UPDATE lots SET code = $2, title = $3, maker = $4, year = $5, category = $6,
@@ -286,6 +307,8 @@ export async function updateLot(
                        press_cost_pts = CASE WHEN $14 THEN $13 ELSE press_cost_pts END,
                        starts_at = CASE WHEN $14 THEN $15::timestamptz ELSE starts_at END,
                        entry_fees_pts = CASE WHEN $14 THEN $16::int[] ELSE entry_fees_pts END,
+                       round_minutes = CASE WHEN $14 THEN $17::int[] ELSE round_minutes END,
+                       round_clock_secs = CASE WHEN $14 THEN $18::int[] ELSE round_clock_secs END,
                        updated_at = now()
         WHERE id = $1`,
       [
@@ -305,6 +328,8 @@ export async function updateLot(
         notYetOpen,
         opensAt,
         input.entryFeesPts,
+        rounds.map((r) => r.durationMin),
+        rounds.map((r) => r.bidClockSec),
       ],
     );
 
@@ -316,7 +341,7 @@ export async function updateLot(
     await writeImages(client, input.id, input.images);
 
     if (notYetOpen) {
-      await writeSchedule(client, input.id, new Date(opensAt));
+      await writeSchedule(client, input.id, new Date(opensAt), rounds);
     }
 
     await record(client, {
@@ -438,6 +463,8 @@ interface DecisionRow {
   bid_clock_ends_at: Date;
   outcome: Outcome;
   code: string;
+  round_minutes: number[] | null;
+  round_clock_secs: number[] | null;
 }
 
 /**
@@ -453,7 +480,8 @@ async function lockForDecision(
     `SELECT a.opens_at, a.round, a.current_pts, a.leader_paddle,
             (SELECT paddle FROM users WHERE id = a.designated_user_id)
               AS designated_paddle,
-            a.bid_clock_ends_at, a.outcome, l.code
+            a.bid_clock_ends_at, a.outcome, l.code,
+            l.round_minutes, l.round_clock_secs
        FROM auctions a JOIN lots l ON l.id = a.lot_id
       WHERE a.lot_id = $1
       FOR UPDATE OF a`,
@@ -471,6 +499,7 @@ async function lockForDecision(
       designatedPaddle: row.designated_paddle,
       bidClockEndsAt: row.bid_clock_ends_at.getTime(),
       outcome: row.outcome,
+      rounds: roundsOf(row.round_minutes, row.round_clock_secs),
     },
     Date.now(),
   );
@@ -666,8 +695,13 @@ export async function rescheduleAuction(
       bid_count: number;
       opens_at: Date;
       current_pts: number;
+      round_minutes: number[] | null;
+      round_clock_secs: number[] | null;
     }>(
-      "SELECT bid_count, opens_at, current_pts FROM auctions WHERE lot_id = $1 FOR UPDATE",
+      `SELECT a.bid_count, a.opens_at, a.current_pts,
+              l.round_minutes, l.round_clock_secs
+         FROM auctions a JOIN lots l ON l.id = a.lot_id
+        WHERE a.lot_id = $1 FOR UPDATE OF a`,
       [lotId],
     );
     const auction = res.rows[0];
@@ -675,7 +709,12 @@ export async function rescheduleAuction(
     if (auction.bid_count > 0) return { ok: false, reason: "has-bids" };
 
     const when = new Date(opensAt);
-    await writeSchedule(client, lotId, when);
+    await writeSchedule(
+      client,
+      lotId,
+      when,
+      roundsOf(auction.round_minutes, auction.round_clock_secs),
+    );
     await client.query(
       "UPDATE lots SET starts_at = $2, updated_at = now() WHERE id = $1",
       [lotId, when],

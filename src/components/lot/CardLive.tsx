@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { ROUNDS } from "@/lib/auction";
+import { roundSpec, type RoundSpec } from "@/lib/auction";
 import { RollingNumber } from "@/components/site/RollingNumber";
 import { useLivePrices } from "./useLivePrices";
 
@@ -75,12 +75,19 @@ export function LiveParticipants({
  * and fills again when somebody bids. Nothing until the first poll, since the
  * page render does not carry the clock.
  */
-export function BidClockBar({ lotId }: { lotId: string }) {
+export function BidClockBar({
+  lotId,
+  rounds,
+}: {
+  lotId: string;
+  /** The lot's own schedule; the house's when absent. */
+  rounds?: readonly RoundSpec[];
+}) {
   const live = useLivePrices().get(lotId);
   const now = useNow(250);
   if (!live || now === null) return null;
 
-  const total = (ROUNDS[live.round - 1]?.bidClockSec ?? 60) * 1000;
+  const total = roundSpec(live.round, rounds).bidClockSec * 1000;
   const frac = Math.max(0, Math.min(1, (live.bidClockEndsAt - now) / total));
 
   return (

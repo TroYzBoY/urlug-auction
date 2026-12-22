@@ -8,6 +8,7 @@ import {
   makeBidder,
   makeLiveLot,
   reset,
+  scheduleOf,
   signIn,
 } from "./fixtures";
 
@@ -140,6 +141,43 @@ test("a lot can be created with nothing filled in", async ({ page }) => {
     .filter({ has: page.getByRole("link", { name: /^(\d{3}) Лот \1$/ }) });
   await expect(row).toBeVisible({ timeout: 10_000 });
   await expect(row).toContainText("Удахгүй");
+});
+
+test("an admin sets each round's length and bid clock", async ({ page }) => {
+  const admin = await makeAdmin("99110019", "Т-219");
+  await signIn(page, admin);
+  await page.goto("/admin");
+
+  await page.getByRole("button", { name: /Шинэ лот/ }).click();
+  await page.locator('input[name="title"]').fill("Хуваарьтай лот");
+  // The table starts on the house schedule, so only what changes is typed.
+  await expect(page.locator('input[name="roundMin1"]')).toHaveValue("25");
+  await expect(page.locator('input[name="roundClock6"]')).toHaveValue("5");
+  await page.locator('input[name="roundMin1"]').fill("10");
+  await page.locator('input[name="roundClock1"]').fill("90");
+  await page.locator('input[name="roundMin6"]').fill("20");
+  await expect(page.getByText("Нийт: 2 цаг 10 минут")).toBeVisible();
+  await page.getByRole("button", { name: /^Үүсгэх$/ }).click();
+
+  // The lots table's row link, "<number> <name>" — not the form's preview card.
+  const link = page.getByRole("link", { name: /^\d{3} Хуваарьтай лот$/ });
+  await expect(link).toBeVisible({ timeout: 10_000 });
+  const lotId = (await link.getAttribute("href"))!.split("/").pop()!;
+
+  const schedule = await scheduleOf(lotId);
+  expect(schedule.minutes).toEqual([10, 25, 25, 25, 25, 20]);
+  expect(schedule.clockSecs).toEqual([90, 180, 60, 30, 15, 5]);
+  // The first clocks are written from the lot's own round 1. Round lengths
+  // run 60 times faster under test; bid clocks never do.
+  expect(schedule.roundEndsMs).toBe((10 * 60_000) / 60);
+  expect(schedule.bidClockEndsMs).toBe(90_000);
+
+  await page.goto(`/auction/${lotId}`);
+  await expect(
+    page.getByText(
+      "6 тойрог · 2 цаг 10 минут · дарах хугацаа 1 мин 30 сек → 5 сек",
+    ),
+  ).toBeVisible();
 });
 
 test("an admin downloads the money export as a readable workbook", async ({

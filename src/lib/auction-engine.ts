@@ -1,7 +1,9 @@
 import {
+  ROUNDS,
   TOTAL_ROUNDS,
   bidClockMs,
   roundEndOffsetMs,
+  type RoundSpec,
 } from "./auction";
 
 /**
@@ -70,6 +72,13 @@ export interface EngineState {
   /** Epoch ms. Reset to the round's full clock by every accepted bid. */
   bidClockEndsAt: number;
   outcome: Outcome;
+  /**
+   * This lot's six rounds (`roundsOf` on the lot's row). Required, not
+   * defaulted: a caller that forgot it would settle a lot the admin gave a
+   * ten-minute round on the house's twenty-five, and the two sides of a sale
+   * would disagree about when it ends.
+   */
+  rounds: readonly RoundSpec[];
 }
 
 export interface SettledState extends Omit<EngineState, "outcome"> {
@@ -85,13 +94,20 @@ export interface SettledState extends Omit<EngineState, "outcome"> {
 }
 
 /** Absolute epoch ms at which round `n` ends. */
-export function roundEndsAt(opensAt: number, round: number): number {
-  return opensAt + roundEndOffsetMs(round);
+export function roundEndsAt(
+  opensAt: number,
+  round: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): number {
+  return opensAt + roundEndOffsetMs(round, rounds);
 }
 
 /** Absolute epoch ms at which the whole sale ends if nobody is hammered out. */
-export function saleEndsAt(opensAt: number): number {
-  return roundEndsAt(opensAt, TOTAL_ROUNDS);
+export function saleEndsAt(
+  opensAt: number,
+  rounds: readonly RoundSpec[] = ROUNDS,
+): number {
+  return roundEndsAt(opensAt, TOTAL_ROUNDS, rounds);
 }
 
 /**
@@ -113,7 +129,7 @@ export function settle(state: EngineState, now: number): SettledState {
     return {
       ...state,
       outcome: state.outcome,
-      roundEndsAt: roundEndsAt(state.opensAt, state.round),
+      roundEndsAt: roundEndsAt(state.opensAt, state.round, state.rounds),
       settledAt: null,
       hammerRound: null,
       changed: false,
@@ -131,7 +147,7 @@ export function settle(state: EngineState, now: number): SettledState {
       ...state,
       outcome: winner ? "sold" : "unsold",
       leaderPaddle: winner,
-      roundEndsAt: roundEndsAt(state.opensAt, state.round),
+      roundEndsAt: roundEndsAt(state.opensAt, state.round, state.rounds),
       settledAt: null,
       hammerRound: null,
       changed: true,
@@ -154,7 +170,7 @@ export function settle(state: EngineState, now: number): SettledState {
     return {
       ...state,
       outcome: "scheduled",
-      roundEndsAt: roundEndsAt(state.opensAt, round),
+      roundEndsAt: roundEndsAt(state.opensAt, round, state.rounds),
       settledAt: null,
       hammerRound: null,
       changed: state.outcome !== "scheduled",
@@ -165,7 +181,7 @@ export function settle(state: EngineState, now: number): SettledState {
     outcome = "running";
     changed = true;
     // The clock a bidder arriving at the open sees, before anyone has bid.
-    bidClockEnds = state.opensAt + bidClockMs(round);
+    bidClockEnds = state.opensAt + bidClockMs(round, state.rounds);
   }
 
   /*
@@ -185,7 +201,7 @@ export function settle(state: EngineState, now: number): SettledState {
   for (let guard = 0; guard <= TOTAL_ROUNDS + 1; guard++) {
     if (outcome !== "running") break;
 
-    const roundEnds = roundEndsAt(state.opensAt, round);
+    const roundEnds = roundEndsAt(state.opensAt, round, state.rounds);
     /*
      * Whichever clock reaches zero first. Both do the SAME thing — move the
      * sale up a round — so which of the two it was does not change the
@@ -227,7 +243,7 @@ export function settle(state: EngineState, now: number): SettledState {
      * the next round begins at that moment rather than at the round boundary
      * the sale never reached.
      */
-    bidClockEnds = nextEvent + bidClockMs(round);
+    bidClockEnds = nextEvent + bidClockMs(round, state.rounds);
     changed = true;
   }
 
@@ -237,7 +253,7 @@ export function settle(state: EngineState, now: number): SettledState {
     outcome,
     leaderPaddle,
     bidClockEndsAt: bidClockEnds,
-    roundEndsAt: roundEndsAt(state.opensAt, round),
+    roundEndsAt: roundEndsAt(state.opensAt, round, state.rounds),
     settledAt,
     hammerRound,
     changed,

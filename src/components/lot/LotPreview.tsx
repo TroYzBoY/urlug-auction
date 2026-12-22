@@ -4,8 +4,15 @@ import { Footer } from "@/components/site/Footer";
 import { WatchButton } from "./WatchButton";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { LotGallery } from "./LotGallery";
-import { bidClockLabel, byline, estimateText, lotDate, pts } from "@/lib/format";
-import { ROUNDS, TOTAL_ROUNDS } from "@/lib/auction";
+import {
+  bidClockLabel,
+  byline,
+  estimateText,
+  lotDate,
+  minutesLabel,
+  pts,
+} from "@/lib/format";
+import { ROUNDS, TOTAL_ROUNDS, totalMinutes } from "@/lib/auction";
 import { t } from "@/lib/copy";
 import type { Lot } from "@/lib/types";
 
@@ -29,6 +36,7 @@ export function LotPreview({
   watching?: boolean | null;
 }) {
   const isSold = lot.status === "sold";
+  const rounds = lot.rounds ?? ROUNDS;
   const isUnsold = lot.status === "unsold";
   const isDone = isSold || isUnsold;
 
@@ -128,9 +136,9 @@ export function LotPreview({
                     {lotDate(lot.startsAt)}
                   </p>
                   <p className="mt-2 text-xs text-muted">
-                    {TOTAL_ROUNDS} тойрог · 2 цаг 45 минут · дарах хугацаа{" "}
-                    {bidClockLabel(ROUNDS[0].bidClockSec)} →{" "}
-                    {bidClockLabel(ROUNDS[ROUNDS.length - 1].bidClockSec)}
+                    {TOTAL_ROUNDS} тойрог · {minutesLabel(totalMinutes(rounds))}{" "}
+                    · дарах хугацаа {bidClockLabel(rounds[0].bidClockSec)} →{" "}
+                    {bidClockLabel(rounds[rounds.length - 1].bidClockSec)}
                   </p>
                 </>
               )}
@@ -179,7 +187,7 @@ export function LotPreview({
                 <Fact label={t.lot.hammerRound}>
                   <span data-numerals>
                     {lot.hammerRound} / {TOTAL_ROUNDS} ·{" "}
-                    {bidClockLabel(ROUNDS[lot.hammerRound - 1].bidClockSec)}
+                    {bidClockLabel(rounds[lot.hammerRound - 1].bidClockSec)}
                   </span>
                 </Fact>
               )}

@@ -299,6 +299,37 @@ export async function setEntryFees(
   );
 }
 
+/** A lot's stored schedule, and the first clocks written from it (ms from the open). */
+export async function scheduleOf(lotId: string): Promise<{
+  minutes: number[];
+  clockSecs: number[];
+  roundEndsMs: number;
+  bidClockEndsMs: number;
+}> {
+  return withClient(async (c) => {
+    const res = await c.query<{
+      round_minutes: number[];
+      round_clock_secs: number[];
+      round_ms: string;
+      clock_ms: string;
+    }>(
+      `SELECT l.round_minutes, l.round_clock_secs,
+              EXTRACT(EPOCH FROM (a.round_ends_at - a.opens_at)) * 1000 AS round_ms,
+              EXTRACT(EPOCH FROM (a.bid_clock_ends_at - a.opens_at)) * 1000 AS clock_ms
+         FROM lots l JOIN auctions a ON a.lot_id = l.id
+        WHERE l.id = $1`,
+      [lotId],
+    );
+    const row = res.rows[0]!;
+    return {
+      minutes: row.round_minutes,
+      clockSecs: row.round_clock_secs,
+      roundEndsMs: Math.round(Number(row.round_ms)),
+      bidClockEndsMs: Math.round(Number(row.clock_ms)),
+    };
+  });
+}
+
 export async function balanceFor(phone: string): Promise<number> {
   return withClient(async (c) => {
     const res = await c.query<{ pts: number }>(

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { POINT_MNT } from "./auction";
+import { MAX_BID_CLOCK_SEC, MAX_ROUND_MIN, POINT_MNT } from "./auction";
 import { groupNumber } from "./format";
 import { parseHouseTime } from "./house-time";
 import { MINIMUM_AGE, isOldEnough } from "./legal";
@@ -339,6 +339,30 @@ export const lotSchema = z
           .int("Хураамж бүхэл тоо байна.")
           .min(0, "Хураамж сөрөг байж болохгүй.")
           .max(1_000_000, "Хураамж хэт өндөр байна."),
+      )
+      .length(6)
+      .default([0, 0, 0, 0, 0, 0]),
+    /*
+     * Each round's length and bid clock, as the admin set them. 0 (a box left
+     * empty) keeps the house schedule for that round — `roundsOf`.
+     */
+    roundMinutes: z
+      .array(
+        z
+          .number({ message: "Тойргийн хугацаа тоо байна." })
+          .int("Тойргийн хугацааг бүхэл минутаар оруулна уу.")
+          .min(0, "Тойргийн хугацаа сөрөг байж болохгүй.")
+          .max(MAX_ROUND_MIN, "Тойрог 24 цагаас урт байж болохгүй."),
+      )
+      .length(6)
+      .default([0, 0, 0, 0, 0, 0]),
+    roundClockSecs: z
+      .array(
+        z
+          .number({ message: "Дарах хугацаа тоо байна." })
+          .int("Дарах хугацааг бүхэл секундээр оруулна уу.")
+          .min(0, "Дарах хугацаа сөрөг байж болохгүй.")
+          .max(MAX_BID_CLOCK_SEC, "Дарах хугацаа 24 цагаас урт байж болохгүй."),
       )
       .length(6)
       .default([0, 0, 0, 0, 0, 0]),

@@ -61,6 +61,9 @@ export default function RulesPage() {
               </tbody>
             </table>
           </div>
+          <p className="mt-4 max-w-[60ch] text-xs text-muted">
+            {t.rules.table.note}
+          </p>
         </Reveal>
 
         {/* ── Prose rules ───────────────────────────────────────────────── */}

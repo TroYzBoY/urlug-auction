@@ -8,6 +8,8 @@ import {
   roundEndOffsetMs,
   roundSpec,
   roundStartMin,
+  roundsOf,
+  totalMinutes,
   urgencyOf,
 } from "./auction";
 
@@ -81,6 +83,40 @@ describe("bidClockMs", () => {
     // Round durations compress; bid clocks are the format and must not.
     expect(bidClockMs(1)).toBe(300_000);
     expect(bidClockMs(6)).toBe(5_000);
+  });
+});
+
+describe("a lot's own schedule", () => {
+  it("is the house schedule when the lot sets none", () => {
+    expect(roundsOf(null, null)).toEqual(ROUNDS);
+    expect(roundsOf(undefined, undefined)).toEqual(ROUNDS);
+  });
+
+  it("takes each round the admin set and keeps the house value for the rest", () => {
+    const rounds = roundsOf([10, 0, 30, 0, 0, 5], [120, 0, 0, 0, 0, 3]);
+    expect(rounds.map((r) => r.durationMin)).toEqual([10, 25, 30, 25, 25, 5]);
+    expect(rounds.map((r) => r.bidClockSec)).toEqual([120, 180, 60, 30, 15, 3]);
+  });
+
+  it("ignores values no clock could run on", () => {
+    const rounds = roundsOf([-5, 2.5, Number.NaN, 0, 25, 40], null);
+    expect(rounds.map((r) => r.durationMin)).toEqual(
+      ROUNDS.map((r) => r.durationMin),
+    );
+  });
+
+  it("moves every round boundary and bid clock with it", () => {
+    const rounds = roundsOf([10, 10, 10, 10, 10, 10], [60, 50, 40, 30, 20, 10]);
+    expect(totalMinutes(rounds)).toBe(60);
+    expect(roundStartMin(3, rounds)).toBe(20);
+    expect(roundEndOffsetMs(1, rounds)).toBe(10 * 60_000);
+    expect(roundEndOffsetMs(TOTAL_ROUNDS, rounds)).toBe(60 * 60_000);
+    expect(bidClockMs(3, rounds)).toBe(40_000);
+    expect(roundSpec(9, rounds).bidClockSec).toBe(10);
+  });
+
+  it("leaves the house's 2h 45m untouched", () => {
+    expect(totalMinutes()).toBe(TOTAL_MINUTES);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROUNDS, bidClockMs, roundEndOffsetMs } from "./auction";
+import { ROUNDS, bidClockMs, roundEndOffsetMs, roundsOf } from "./auction";
 import { nextEventAt, roundEndsAt, saleEndsAt, settle, type EngineState } from "./auction-engine";
 
 /**
@@ -22,6 +22,7 @@ function state(over: Partial<EngineState> = {}): EngineState {
     designatedPaddle: null,
     bidClockEndsAt: OPEN + bidClockMs(1),
     outcome: "running",
+    rounds: ROUNDS,
     ...over,
   };
 }
@@ -180,6 +181,38 @@ describe("when both clocks expire together", () => {
     expect(s.outcome).toBe("running");
     expect(s.round).toBe(2);
     expect(s.bidClockEndsAt).toBe(boundary + bidClockMs(2));
+  });
+});
+
+describe("a lot with its own schedule", () => {
+  // Ten-minute rounds, and a bid clock of 90 s in round 2.
+  const rounds = roundsOf([10, 10, 10, 10, 10, 10], [120, 90, 60, 30, 15, 5]);
+
+  it("ends round 1 when its own round does, not the house's", () => {
+    const boundary = OPEN + 10 * 60_000;
+    const s = settle(
+      state({ rounds, bidClockEndsAt: boundary + 60_000 }),
+      boundary,
+    );
+    expect(s.round).toBe(2);
+    expect(s.bidClockEndsAt).toBe(boundary + 90_000);
+    expect(s.roundEndsAt).toBe(OPEN + 20 * 60_000);
+  });
+
+  it("opens on its own round 1 bid clock", () => {
+    const s = settle(state({ rounds, outcome: "scheduled" }), OPEN);
+    expect(s.bidClockEndsAt).toBe(OPEN + 120_000);
+  });
+
+  it("ends the sale when its own last round does", () => {
+    const end = saleEndsAt(OPEN, rounds);
+    expect(end).toBe(OPEN + 60 * 60_000);
+    const s = settle(
+      state({ rounds, round: 6, bidClockEndsAt: end + 10_000 }),
+      end + 1,
+    );
+    expect(s.outcome).toBe("sold");
+    expect(s.settledAt).toBe(end);
   });
 });
 

@@ -322,6 +322,36 @@ describe("lotSchema", () => {
     ).toBe(false);
   });
 
+  it("reads each round's length and bid clock, empty ones as unset", () => {
+    const parsed = lotSchema.safeParse({
+      ...MINIMAL,
+      roundMinutes: [10, 0, 30, 0, 0, 5],
+      roundClockSecs: [120, 0, 0, 0, 0, 3],
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.roundMinutes).toEqual([10, 0, 30, 0, 0, 5]);
+    expect(parsed.data.roundClockSecs).toEqual([120, 0, 0, 0, 0, 3]);
+    // Left out entirely, every round keeps the house schedule.
+    const plain = lotSchema.parse(MINIMAL);
+    expect(plain.roundMinutes).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(plain.roundClockSecs).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("refuses a round or a bid clock no sale could run on", () => {
+    const six = (v: number) => [v, 0, 0, 0, 0, 0];
+    for (const bad of [-1, 2.5, Number.NaN, 24 * 60 + 1]) {
+      expect(
+        lotSchema.safeParse({ ...MINIMAL, roundMinutes: six(bad) }).success,
+      ).toBe(false);
+    }
+    for (const bad of [-1, 0.5, 24 * 3600 + 1]) {
+      expect(
+        lotSchema.safeParse({ ...MINIMAL, roundClockSecs: six(bad) }).success,
+      ).toBe(false);
+    }
+  });
+
   it("refuses a press that costs nothing, or a fraction", () => {
     for (const pressCostPts of [0, -1, 1.5, Number.NaN]) {
       expect(lotSchema.safeParse({ ...MINIMAL, pressCostPts }).success).toBe(

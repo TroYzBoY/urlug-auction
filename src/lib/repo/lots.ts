@@ -1,6 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import { getPool, query, queryOne } from "../db";
+import { roundsOf } from "../auction";
 import {
   settle,
   type EngineState,
@@ -26,6 +27,7 @@ const LOT_COLUMNS = `
   l.id, l.code, l.title, l.maker, l.year, l.category, l.note, l.provenance,
   l.condition, l.dimensions, l.estimate_low_pts, l.estimate_high_pts,
   l.opening_pts, l.press_cost_pts, l.starts_at, l.entry_fees_pts,
+  l.round_minutes, l.round_clock_secs,
   /*
    * The gallery, aggregated in the same query rather than fetched per lot.
    * A catalogue page renders a dozen lots; a second round trip each would be a
@@ -73,6 +75,8 @@ interface LotRow {
   opening_pts: number;
   press_cost_pts: number;
   entry_fees_pts: number[] | null;
+  round_minutes: number[] | null;
+  round_clock_secs: number[] | null;
   images: { url: string; alt: string }[];
   starts_at: Date;
   opens_at: Date;
@@ -103,6 +107,7 @@ function engineStateOf(row: LotRow): EngineState {
     designatedPaddle: row.designated_paddle,
     bidClockEndsAt: row.bid_clock_ends_at.getTime(),
     outcome: row.outcome,
+    rounds: roundsOf(row.round_minutes, row.round_clock_secs),
   };
 }
 
@@ -139,6 +144,7 @@ function toLot(row: LotRow, live: SettledState): Lot {
     openingPts: row.opening_pts,
     pressCostPts: row.press_cost_pts,
     entryFeesPts: row.entry_fees_pts ?? [0, 0, 0, 0, 0, 0],
+    rounds: roundsOf(row.round_minutes, row.round_clock_secs),
     images: row.images ?? [],
     status: STATUS_OF[live.outcome],
     startsAt: row.starts_at.toISOString(),
