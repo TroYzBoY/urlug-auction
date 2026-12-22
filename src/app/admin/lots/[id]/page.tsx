@@ -8,12 +8,14 @@ import {
   WinnerPicker,
   type LotFormValues,
 } from "@/components/admin/AdminForms";
+import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { OUTCOME_LABEL } from "@/components/admin/outcome";
 import { getLot } from "@/lib/api";
 import { toHouseInput } from "@/lib/house-time";
 import { lot as adminLot, lotCandidates } from "@/lib/repo/admin";
 import type { Lot } from "@/lib/types";
 import { requireAdmin } from "@/lib/session";
+import { settleDueAuctions } from "@/lib/ticker";
 import { lotDate, pts } from "@/lib/format";
 import { t } from "@/lib/copy";
 
@@ -36,6 +38,9 @@ export default async function AdminLotPage(
   // The gate, as on the dashboard: notFound() for anyone who is not an admin.
   await requireAdmin();
   const { id } = await props.params;
+
+  // Close it first if its time is up — see the same call on the dashboard.
+  await settleDueAuctions();
 
   const [row, full, bidders] = await Promise.all([
     adminLot(id),
@@ -68,6 +73,7 @@ export default async function AdminLotPage(
         </div>
       }
     >
+      <AutoRefresh active={row.outcome === "running"} />
       <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-4">
         <Stat
           label={t.admin.lotState}
@@ -204,6 +210,7 @@ export default async function AdminLotPage(
           lotId={row.lotId}
           outcome={row.outcome}
           hasBids={row.bidCount > 0}
+          afterDelete="/admin"
         />
       </Panel>
     </AccountShell>

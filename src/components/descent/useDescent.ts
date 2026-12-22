@@ -56,7 +56,7 @@ export const seg = (t: number, a: number, b: number) =>
 export const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
 export const easeIn = (x: number) => x * x * x;
 
-const SCENES = 2;
+const SCENES = 3;
 
 /**
  * How much faster the piece plays per pixel scrolled than it was tuned at.
@@ -110,8 +110,13 @@ const JUMP_SNAP_PX = 1200;
 
 class DescentEngine {
   state: DescentState = {
-    y: 0, p: 0, vel: 0, burn: 0, door: 0,
-    scene: new Array(SCENES).fill(0), t: 0,
+    y: 0,
+    p: 0,
+    vel: 0,
+    burn: 0,
+    door: 0,
+    scene: new Array(SCENES).fill(0),
+    t: 0,
   };
 
   private els: (HTMLElement | null)[] = new Array(SCENES).fill(null);
@@ -270,7 +275,9 @@ class DescentEngine {
        panel and a 144Hz one. A fixed per-frame factor converges more than
        twice as fast at 144Hz — the same code, a different feel per machine.
        Clamped because a backgrounded tab returns one enormous dt. */
-    const dt = this.lastNow ? Math.min((now - this.lastNow) / 1000, 0.1) : 1 / 60;
+    const dt = this.lastNow
+      ? Math.min((now - this.lastNow) / 1000, 0.1)
+      : 1 / 60;
     this.lastNow = now;
 
     const rawY = window.scrollY || 0;

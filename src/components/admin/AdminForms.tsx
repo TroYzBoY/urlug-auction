@@ -7,6 +7,7 @@ import {
   closeAuctionAction,
   createLotAction,
   createUserAction,
+  deleteLotAction,
   designateWinnerAction,
   grantBonusAction,
   markContactHandledAction,
@@ -995,10 +996,13 @@ export function AuctionControls({
   lotId,
   outcome,
   hasBids,
+  afterDelete,
 }: {
   lotId: string;
   outcome: string;
   hasBids: boolean;
+  /** Set on the lot's own page: once it is deleted, go back to the desk. */
+  afterDelete?: "/admin";
 }) {
   const [closeState, closeFormAction] = useActionState<AdminState, FormData>(
     closeAuctionAction,
@@ -1013,11 +1017,45 @@ export function AuctionControls({
     FormData
   >(rescheduleAction, IDLE);
 
-  const [confirming, setConfirming] = useState<"close" | "cancel" | null>(null);
+  const [deleteState, deleteFormAction] = useActionState<AdminState, FormData>(
+    deleteLotAction,
+    IDLE,
+  );
+
+  const [confirming, setConfirming] = useState<
+    "close" | "cancel" | "delete" | null
+  >(null);
   const settled = outcome === "sold" || outcome === "unsold";
 
+  const deleteButton = (
+    <button
+      type="button"
+      onClick={() => setConfirming(confirming === "delete" ? null : "delete")}
+      className="eyebrow border-rust/50 text-rust hover:bg-rust hover:text-ground border px-2 py-1 text-[0.625rem] transition-colors"
+    >
+      {t.admin.deleteLot}
+    </button>
+  );
+
+  const deleteForm = confirming === "delete" && (
+    <form action={deleteFormAction} className="flex flex-col gap-2">
+      <input type="hidden" name="lotId" value={lotId} />
+      {afterDelete && <input type="hidden" name="next" value={afterDelete} />}
+      <p className="text-rust text-xs leading-relaxed">
+        {settled ? t.admin.deleteWarningDone : t.admin.deleteWarningOpen}
+      </p>
+      <Submit label={t.admin.confirmDelete} danger />
+      <Result state={deleteState} />
+    </form>
+  );
+
   if (settled) {
-    return <span className="text-muted text-xs">—</span>;
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">{deleteButton}</div>
+        {deleteForm}
+      </div>
+    );
   }
 
   return (
@@ -1043,7 +1081,10 @@ export function AuctionControls({
         >
           {t.admin.cancel}
         </button>
+        {deleteButton}
       </div>
+
+      {deleteForm}
 
       {confirming === "close" && (
         <form action={closeFormAction} className="flex flex-col gap-2">
@@ -1383,7 +1424,6 @@ export function CreateUserForm() {
 }
 
 /* ── User control ────────────────────────────────────────────────────────── */
-
 
 export function UserControls({
   userId,

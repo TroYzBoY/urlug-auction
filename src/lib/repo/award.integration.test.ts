@@ -177,7 +177,7 @@ describe("when the clocks close a lot", () => {
     expect(await query("SELECT 1 FROM settlements")).toHaveLength(0);
   });
 
-  it("tells the winner by text and everyone else in the bell — and no admin", async () => {
+  it("tells the winner by text and in the bell, everyone else in the bell — and no admin", async () => {
     const admin = await seedAdmin();
     const { last, second } = await seedClosedLot();
     await settleDueAuctions();
@@ -186,14 +186,33 @@ describe("when the clocks close a lot", () => {
       user_id: number;
       kind: string;
       channel: string;
-    }>("SELECT user_id, kind, channel FROM notifications ORDER BY user_id");
+    }>(
+      "SELECT user_id, kind, channel FROM notifications ORDER BY user_id, channel::text",
+    );
     expect(sent).toEqual(
       [
+        { user_id: last, kind: "lot.won", channel: "inapp" },
         { user_id: last, kind: "lot.won", channel: "sms" },
         { user_id: second, kind: "lot.decided", channel: "inapp" },
       ].sort((a, b) => a.user_id - b.user_id),
     );
     expect(sent.some((n) => n.user_id === admin.id)).toBe(false);
+  });
+
+  it("names the lot in the winner's messages, and congratulates them", async () => {
+    const { last } = await seedClosedLot();
+    await settleDueAuctions();
+
+    const sent = await query<{ channel: string; body: string; href: string }>(
+      "SELECT channel, body, href FROM notifications WHERE user_id = $1 ORDER BY channel::text",
+      [last],
+    );
+    expect(sent).toHaveLength(2);
+    for (const n of sent) {
+      expect(n.body).toMatch(/Баяр хүргэе/);
+      expect(n.body).toMatch(/«.+» \(.+\) лотын ялагч/);
+      expect(n.href).toMatch(/^\/auction\//);
+    }
   });
 
   it("shows the winner before the ticker gets there", async () => {
@@ -263,6 +282,7 @@ describe("choosing an instant winner", () => {
     );
     expect(sent).toEqual(
       [
+        { user_id: second, kind: "lot.won" },
         { user_id: second, kind: "lot.won" },
         { user_id: last, kind: "lot.decided" },
       ].sort((a, b) => a.user_id - b.user_id),
@@ -421,6 +441,7 @@ describe("nothing waits for a person", () => {
     );
     expect(sent).toEqual(
       [
+        { user_id: last, kind: "lot.won" },
         { user_id: last, kind: "lot.won" },
         { user_id: second, kind: "lot.decided" },
       ].sort((a, b) => a.user_id - b.user_id),

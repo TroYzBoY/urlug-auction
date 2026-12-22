@@ -26,7 +26,7 @@ export async function SiteHeader({ minimal = false }: { minimal?: boolean }) {
   const user = await currentUser();
 
   /*
-   * Only top-up notifications — see BELL_KINDS.
+   * Only points arriving and lots won — see BELL_KINDS.
    *
    * Two queries, and only for a signed-in visitor. Both are indexed on
    * (user_id) and the count is a bare aggregate, but they are still two round

@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { recordDetached } from "@/lib/audit";
 import { t } from "@/lib/copy";
 import { groupNumber } from "@/lib/format";
@@ -14,6 +15,7 @@ import {
   cancelAuction,
   closeAuction,
   createLot,
+  deleteLot,
   designateWinner,
   grantBonus,
   markContactHandled,
@@ -198,7 +200,11 @@ export async function cancelAuctionAction(
     return { status: "error", message: firstError(parsed.error) };
   }
 
-  const result = await cancelAuction(parsed.data.lotId, parsed.data.reason, who);
+  const result = await cancelAuction(
+    parsed.data.lotId,
+    parsed.data.reason,
+    who,
+  );
   if (!result.ok) {
     return {
       status: "error",
@@ -215,6 +221,38 @@ export async function cancelAuctionAction(
     status: "ok",
     message: "Лот цуцлагдаж, нэгдэх төлбөрүүд буцаагдлаа.",
   };
+}
+
+/**
+ * Deletes a lot for good — refunding it first if it is still open. See
+ * `deleteLot` for what goes and what stays.
+ */
+export async function deleteLotAction(
+  _prev: AdminState,
+  formData: FormData,
+): Promise<AdminState> {
+  const who = await actor();
+  const parsed = lotControlSchema.safeParse({
+    lotId: formData.get("lotId"),
+    reason: "",
+  });
+  if (!parsed.success) {
+    return { status: "error", message: firstError(parsed.error) };
+  }
+
+  const result = await deleteLot(parsed.data.lotId, who);
+  if (!result.ok) return { status: "error", message: "Лот олдсонгүй." };
+
+  // Anyone in its room hears that it is gone.
+  await publish(parsed.data.lotId);
+
+  // Deleted from its own page, which no longer exists: back to the desk.
+  // Only this one destination is honoured — the field is not a redirect
+  // anyone can aim.
+  if (formData.get("next") === "/admin") redirect("/admin");
+
+  refresh();
+  return { status: "ok", message: t.admin.lotDeleted(result.refunds) };
 }
 
 const DESIGNATE_ERROR: Record<string, string> = {

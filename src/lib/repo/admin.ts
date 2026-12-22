@@ -250,7 +250,18 @@ export interface AdminUserRow {
   createdAt: string;
 }
 
-export async function users(limit = 200): Promise<AdminUserRow[]> {
+/**
+ * The newest accounts, or — given a search — the accounts it matches: part of
+ * the paddle, the name or family name (any case), or of the phone number. The
+ * phone is searched but still never shown (see the table on /admin).
+ */
+export async function users(limit = 200, search = ""): Promise<AdminUserRow[]> {
+  const term = search.trim();
+  /* % and _ are wildcards to LIKE; a search for "Т_1" means the characters. */
+  const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  /* A phone search only when what was typed is a number: "Т-616" is a paddle,
+     and its digits would also match every phone with 616 in it. */
+  const digits = /^[\d\s+\-().]+$/.test(term) ? term.replace(/\D/g, "") : "";
   const rows = await query<{
     id: number;
     name: string;
@@ -268,8 +279,13 @@ export async function users(limit = 200): Promise<AdminUserRow[]> {
             (SELECT count(*) FROM bids WHERE user_id = u.id)::int AS bid_count,
             u.created_at
        FROM users u LEFT JOIN balances b ON b.user_id = u.id
+      WHERE $2 = ''
+         OR u.paddle ILIKE $3
+         OR u.name ILIKE $3
+         OR u.family_name ILIKE $3
+         OR ($4 <> '' AND u.phone LIKE '%' || $4 || '%')
       ORDER BY u.id DESC LIMIT $1`,
-    [limit],
+    [limit, term, like, digits],
   );
 
   return rows.map((r) => ({

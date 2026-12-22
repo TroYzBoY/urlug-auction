@@ -8,8 +8,11 @@ import {
   CreateUserForm,
   UserControls,
 } from "@/components/admin/AdminForms";
+import { AutoRefresh } from "@/components/admin/AutoRefresh";
+import { UserSearch } from "@/components/admin/UserSearch";
 import { OUTCOME_LABEL } from "@/components/admin/outcome";
 import { contactMessages, lots, stats, users } from "@/lib/repo/admin";
+import { settleDueAuctions } from "@/lib/ticker";
 import { reconcileBalances } from "@/lib/repo/users";
 import { requireAdmin } from "@/lib/session";
 import { groupNumber, lotDate, pts } from "@/lib/format";
@@ -39,12 +42,22 @@ export default async function AdminPage(props: PageProps<"/admin">) {
    * `/admin` does not confirm its own existence to anyone probing.
    */
   const admin = await requireAdmin();
-  const tab = tabOf((await props.searchParams).tab);
+  const params = await props.searchParams;
+  const tab = tabOf(params.tab);
+  const search = typeof params.q === "string" ? params.q.trim() : "";
+
+  /*
+   * Close whatever is due before reading. The public pages work out a lot's
+   * state as they read it; this table reads the stored row, which only the
+   * ticker moves — so a lot whose time is up could still say "Шууд" here.
+   * Settling is idempotent and takes the same lock the ticker does.
+   */
+  await settleDueAuctions();
 
   const [figures, lotRows, userRows, inbox, drift] = await Promise.all([
     stats(),
     lots(),
-    users(),
+    users(200, search),
     contactMessages(),
     /*
      * Run on every page load rather than on a schedule. It is a single
@@ -129,7 +142,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
           tab="users"
           current={tab}
           label={t.admin.users}
-          count={userRows.length}
+          count={figures.users}
         />
         <TabLink
           tab="messages"
@@ -142,6 +155,11 @@ export default async function AdminPage(props: PageProps<"/admin">) {
 
       {tab === "lots" && (
         <Panel heading={t.admin.lots} empty="—" isEmpty={false}>
+          <AutoRefresh
+            active={lotRows.some(
+              (lot) => lot.outcome === "running" || lot.outcome === "review",
+            )}
+          />
           <div className="mb-5">
             <CreateLotForm />
           </div>
@@ -229,6 +247,12 @@ export default async function AdminPage(props: PageProps<"/admin">) {
           <div className="mb-5">
             <CreateUserForm />
           </div>
+          <UserSearch initial={search} />
+          {search && userRows.length === 0 && (
+            <p className="text-muted mb-5 text-sm">
+              {t.admin.userSearchEmpty(search)}
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[40rem] border-collapse text-sm">
               <thead>

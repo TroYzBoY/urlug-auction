@@ -241,6 +241,12 @@ CREATE INDEX        IF NOT EXISTS bids_user_idx       ON bids (user_id, placed_a
 -- Enforce append-only in the database, not merely by convention in the code.
 CREATE OR REPLACE FUNCTION bids_are_immutable() RETURNS TRIGGER AS $$
 BEGIN
+  -- The one way a row here goes: an admin deleting the whole lot
+  -- (deleteLot in src/lib/repo/admin-write.ts), which names that lot for its
+  -- own transaction only. Anything else is refused.
+  IF TG_OP = 'DELETE' AND OLD.lot_id = current_setting('rubyx.purge_lot', true) THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'bids is append-only (attempted %)', TG_OP;
 END $$ LANGUAGE plpgsql;
 
@@ -710,6 +716,12 @@ CREATE TRIGGER topups_no_rewrite BEFORE UPDATE OR DELETE ON topups
 -- may not change.
 CREATE OR REPLACE FUNCTION settlements_guard() RETURNS TRIGGER AS $$
 BEGIN
+  -- The one way a row here goes: an admin deleting the whole lot
+  -- (deleteLot in src/lib/repo/admin-write.ts), which names that lot for its
+  -- own transaction only. Anything else is refused.
+  IF TG_OP = 'DELETE' AND OLD.lot_id = current_setting('rubyx.purge_lot', true) THEN
+    RETURN OLD;
+  END IF;
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'settlements is append-only (attempted DELETE)';
   END IF;
@@ -728,6 +740,12 @@ CREATE TRIGGER settlements_no_rewrite BEFORE UPDATE OR DELETE ON settlements
 -- record too. Only `first_bid_at` is ever written after it.
 CREATE OR REPLACE FUNCTION lot_participants_guard() RETURNS TRIGGER AS $$
 BEGIN
+  -- The one way a row here goes: an admin deleting the whole lot
+  -- (deleteLot in src/lib/repo/admin-write.ts), which names that lot for its
+  -- own transaction only. Anything else is refused.
+  IF TG_OP = 'DELETE' AND OLD.lot_id = current_setting('rubyx.purge_lot', true) THEN
+    RETURN OLD;
+  END IF;
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'lot_participants is append-only (attempted DELETE)';
   END IF;

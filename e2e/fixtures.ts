@@ -180,7 +180,7 @@ export async function signIn(page: Page, bidder: TestBidder): Promise<void> {
  * being tested, not the thing that rings it, and `enqueue` has its own coverage
  * at the repository level.
  *
- * A top-up by default, since that is the only kind the bell shows (BELL_KINDS
+ * A top-up by default, one of the few kinds the bell shows (BELL_KINDS
  * in src/lib/repo/notifications.ts).
  */
 export async function makeNotifications(

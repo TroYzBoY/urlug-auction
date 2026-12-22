@@ -335,7 +335,11 @@ describe("the rules, re-enforced server-side", () => {
     const told = await query<{ user_id: number; kind: string }>(
       "SELECT user_id, kind FROM notifications",
     );
-    expect(told).toEqual([{ user_id: last.id, kind: "lot.won" }]);
+    // By text and in the bell.
+    expect(told).toEqual([
+      { user_id: last.id, kind: "lot.won" },
+      { user_id: last.id, kind: "lot.won" },
+    ]);
   });
 
   it("keeps round_ends_at current, so the ticker stops re-settling a live lot", async () => {
@@ -390,7 +394,9 @@ describe("the charge", () => {
       balancePts: 50,
     });
 
-    const first = await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    const first = await placeBid(
+      args({ userId: user.id, paddle: user.paddle }),
+    );
     await placeBid(args({ userId: user.id, paddle: user.paddle }));
 
     // Round 3's fee, 7, with the first press only: 50 − (2 + 7) − 2.
@@ -645,6 +651,105 @@ describe("the append-only guarantee", () => {
     await expect(
       query("DELETE FROM bids WHERE lot_id = $1", [LOT]),
     ).rejects.toThrow(/append-only/);
+  });
+
+  it("still refuses when another lot is the one named for deletion", async () => {
+    await seedRunningLot(url, { lotId: LOT });
+    const user = await seedUser(url, { phone: "99110001", paddle: "Т-100" });
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+
+    // The escape names one lot, for one transaction; it is not a switch.
+    await expect(
+      query(
+        `WITH _ AS (SELECT set_config('rubyx.purge_lot', 'SOMETHING-ELSE', true))
+         DELETE FROM bids WHERE lot_id = $1 AND EXISTS (SELECT 1 FROM _)`,
+        [LOT],
+      ),
+    ).rejects.toThrow(/append-only/);
+  });
+});
+
+describe("deleting a lot from the admin desk", () => {
+  /** The admin the audit row names; a real user, for its foreign key. */
+  async function anAdmin() {
+    const u = await seedUser(url, { phone: "99110009", paddle: "Т-109" });
+    return { id: u.id, ip: null, userAgent: null };
+  }
+
+  it("refunds an open lot, then removes it and its presses", async () => {
+    await seedRunningLot(url, { lotId: LOT, round: 4, pressCostPts: 2 });
+    await query(
+      "UPDATE lots SET entry_fees_pts = '{0,0,0,10,0,0}' WHERE id = $1",
+      [LOT],
+    );
+    const user = await seedUser(url, {
+      phone: "99110001",
+      paddle: "Т-100",
+      balancePts: 50,
+    });
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    expect(await balanceOf(user.id)).toBe(50 - 12 - 2);
+
+    const { deleteLot } = await import("./admin-write");
+    const res = await deleteLot(LOT, await anAdmin());
+    expect(res).toEqual({ ok: true, refunds: 1 });
+
+    expect(await balanceOf(user.id)).toBe(50);
+    expect(await query("SELECT 1 FROM lots WHERE id = $1", [LOT])).toHaveLength(
+      0,
+    );
+    expect(
+      await query("SELECT 1 FROM auctions WHERE lot_id = $1", [LOT]),
+    ).toHaveLength(0);
+    expect(
+      await query("SELECT 1 FROM bids WHERE lot_id = $1", [LOT]),
+    ).toHaveLength(0);
+    expect(
+      await query("SELECT 1 FROM lot_participants WHERE lot_id = $1", [LOT]),
+    ).toHaveLength(0);
+
+    // The money trail stays: both charges and the refund, which cancel out.
+    const ledger = await query<{ kind: string; delta_pts: number }>(
+      "SELECT kind, delta_pts FROM ledger_entries WHERE user_id = $1 ORDER BY id",
+      [user.id],
+    );
+    expect(ledger.length).toBeGreaterThanOrEqual(3);
+    expect(ledger.reduce((n, r) => n + r.delta_pts, 0)).toBe(0);
+    expect(ledger.at(-1)).toEqual({ kind: "refund", delta_pts: 14 });
+
+    const [audit] = await query<{ detail: Record<string, unknown> }>(
+      "SELECT detail FROM audit_log WHERE action = 'admin.lot_deleted'",
+    );
+    expect(audit!.detail).toMatchObject({ presses: 2, refunds: 1 });
+  });
+
+  it("removes a finished lot without paying anything back", async () => {
+    await seedRunningLot(url, { lotId: LOT, pressCostPts: 3 });
+    const user = await seedUser(url, { phone: "99110001", paddle: "Т-100" });
+    await placeBid(args({ userId: user.id, paddle: user.paddle }));
+    await query("UPDATE auctions SET outcome = 'sold' WHERE lot_id = $1", [
+      LOT,
+    ]);
+
+    const { deleteLot } = await import("./admin-write");
+    expect(await deleteLot(LOT, await anAdmin())).toEqual({
+      ok: true,
+      refunds: 0,
+    });
+
+    expect(await balanceOf(user.id)).toBe(997);
+    expect(await query("SELECT 1 FROM lots WHERE id = $1", [LOT])).toHaveLength(
+      0,
+    );
+  });
+
+  it("answers not-found for a lot that is not there", async () => {
+    const { deleteLot } = await import("./admin-write");
+    expect(await deleteLot("NOPE", await anAdmin())).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
   });
 });
 

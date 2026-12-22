@@ -81,7 +81,10 @@ export async function enqueueDetached(input: NotifyInput): Promise<void> {
       ],
     );
   } catch (err) {
-    reportError(err, { event: "notification.enqueue_failed", kind: input.kind });
+    reportError(err, {
+      event: "notification.enqueue_failed",
+      kind: input.kind,
+    });
   }
 }
 
@@ -178,11 +181,18 @@ export async function deliverPending(batch = 50): Promise<number> {
 
 /**
  * What the header bell shows: points arriving in the wallet — a top-up, or a
- * bonus the house gave — and nothing else. Every other kind (outbid, opening,
- * won, decided) is still written, and some still go out by SMS; they are only
- * kept out of the bell.
+ * bonus the house gave — and a lot the user won. Every other kind (outbid,
+ * opening, decided) is still written, and some still go out by SMS; they are
+ * only kept out of the bell.
+ *
+ * In-app rows only: a win is also texted, and that SMS row has the same kind —
+ * without the channel filter the bell would show the news twice.
  */
-export const BELL_KINDS: readonly string[] = ["points.topup", "points.bonus"];
+export const BELL_KINDS: readonly string[] = [
+  "points.topup",
+  "points.bonus",
+  "lot.won",
+];
 
 export interface InboxRow {
   id: number;
@@ -210,7 +220,8 @@ export async function inbox(
     `SELECT id, kind, body, href, read_at, created_at
        FROM notifications
       WHERE user_id = $1
-        AND ($3::text[] IS NULL OR kind = ANY($3::text[]))
+        AND ($3::text[] IS NULL
+             OR (kind = ANY($3::text[]) AND channel = 'inapp'))
       ORDER BY id DESC LIMIT $2`,
     [userId, limit, kinds],
   );
@@ -239,7 +250,8 @@ export async function unreadCount(
   const rows = await query<{ count: number }>(
     `SELECT count(*)::int AS count FROM notifications
       WHERE user_id = $1 AND read_at IS NULL
-        AND ($2::text[] IS NULL OR kind = ANY($2::text[]))`,
+        AND ($2::text[] IS NULL
+             OR (kind = ANY($2::text[]) AND channel = 'inapp'))`,
     [userId, kinds],
   );
   return rows[0]?.count ?? 0;

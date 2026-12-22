@@ -623,54 +623,135 @@ export async function cancelAuction(
       [lotId],
     );
 
-    /*
-     * Everything each person spent on the lot: every press, and the join fee
-     * lots from the auction format charged. One refund row per person.
-     */
-    const fees = await client.query<{ user_id: number; pts: number }>(
-      `SELECT user_id, sum(pts)::int AS pts FROM (
-         SELECT user_id, join_fee_pts AS pts FROM lot_participants
-          WHERE lot_id = $1 AND join_fee_pts > 0
-         UNION ALL
-         SELECT user_id, cost_pts AS pts FROM bids
-          WHERE lot_id = $1 AND cost_pts IS NOT NULL
-       ) spent
-       GROUP BY user_id
-       HAVING sum(pts) > 0`,
-      [lotId],
-    );
-
-    for (const fee of fees.rows) {
-      /*
-       * ON CONFLICT DO NOTHING against `ledger_once_idx`: cancelling the same
-       * lot twice must not refund twice. The unique key is
-       * (user, kind, ref_type, ref_id), and the ref is the lot.
-       */
-      const inserted = await client.query(
-        `INSERT INTO ledger_entries (user_id, delta_pts, kind, ref_type, ref_id, memo)
-         VALUES ($1, $2, 'refund', 'lot', $3, 'Лот цуцлагдсан — зарцуулсан оноо буцаагдав')
-         ON CONFLICT DO NOTHING`,
-        [fee.user_id, fee.pts, lotId],
-      );
-      if (inserted.rowCount === 1) {
-        await client.query(
-          "UPDATE balances SET pts = pts + $2, updated_at = now() WHERE user_id = $1",
-          [fee.user_id, fee.pts],
-        );
-      }
-    }
+    const refunds = await refundLot(client, lotId);
 
     await record(client, {
       actorUserId: actor.id,
       action: "admin.auction_cancelled",
       targetType: "lot",
       targetId: lotId,
-      detail: { reason, refunds: fees.rowCount ?? 0 },
+      detail: { reason, refunds },
       ip: actor.ip,
       userAgent: actor.userAgent,
     });
 
     return { ok: true };
+  });
+}
+
+/**
+ * Gives back everything each person spent on a lot — every press, and any
+ * entry fee — as one refund row per person. Returns how many were refunded.
+ *
+ * ON CONFLICT DO NOTHING against `ledger_once_idx`: refunding the same lot
+ * twice (cancelled, then deleted) must not pay twice. The unique key is
+ * (user, kind, ref_type, ref_id), and the ref is the lot.
+ */
+async function refundLot(client: PoolClient, lotId: string): Promise<number> {
+  const fees = await client.query<{ user_id: number; pts: number }>(
+    `SELECT user_id, sum(pts)::int AS pts FROM (
+       SELECT user_id, join_fee_pts AS pts FROM lot_participants
+        WHERE lot_id = $1 AND join_fee_pts > 0
+       UNION ALL
+       SELECT user_id, cost_pts AS pts FROM bids
+        WHERE lot_id = $1 AND cost_pts IS NOT NULL
+     ) spent
+     GROUP BY user_id
+     HAVING sum(pts) > 0`,
+    [lotId],
+  );
+
+  let refunded = 0;
+  for (const fee of fees.rows) {
+    const inserted = await client.query(
+      `INSERT INTO ledger_entries (user_id, delta_pts, kind, ref_type, ref_id, memo)
+       VALUES ($1, $2, 'refund', 'lot', $3, 'Лот цуцлагдсан — зарцуулсан оноо буцаагдав')
+       ON CONFLICT DO NOTHING`,
+      [fee.user_id, fee.pts, lotId],
+    );
+    if (inserted.rowCount === 1) {
+      await client.query(
+        "UPDATE balances SET pts = pts + $2, updated_at = now() WHERE user_id = $1",
+        [fee.user_id, fee.pts],
+      );
+      refunded += 1;
+    }
+  }
+  return refunded;
+}
+
+export type DeleteLotResult =
+  { ok: true; refunds: number } | { ok: false; reason: "not-found" };
+
+/**
+ * Removes a lot from the site for good: the lot, its auction, photographs,
+ * presses, entries and the notifications that link to it.
+ *
+ * Money first. A lot still open (scheduled, running, or waiting) is refunded
+ * exactly as a cancellation would be, in this transaction, before anything is
+ * removed. A finished lot is not: what was spent on it was spent on a sale
+ * that took place. Either way the ledger is untouched — its rows refer to the
+ * lot by id, not by key — so every balance still adds up afterwards.
+ *
+ * Presses, entries and settlements are append-only, and their guards refuse a
+ * DELETE except for the one lot named in `rubyx.purge_lot`, set for this
+ * transaction only (db/schema.sql). The audit row keeps what was removed.
+ */
+export async function deleteLot(
+  lotId: string,
+  actor: Actor,
+): Promise<DeleteLotResult> {
+  return transaction(async (client) => {
+    const res = await client.query<{
+      title: string;
+      code: string;
+      outcome: string | null;
+      presses: number;
+    }>(
+      `SELECT l.title, l.code, a.outcome,
+              (SELECT count(*) FROM bids WHERE lot_id = l.id)::int AS presses
+         FROM lots l LEFT JOIN auctions a ON a.lot_id = l.id
+        WHERE l.id = $1
+        FOR UPDATE OF l`,
+      [lotId],
+    );
+    const lot = res.rows[0];
+    if (!lot) return { ok: false, reason: "not-found" };
+
+    const open =
+      lot.outcome === null ||
+      lot.outcome === "scheduled" ||
+      lot.outcome === "running" ||
+      lot.outcome === "review";
+    const refunds = open ? await refundLot(client, lotId) : 0;
+
+    await client.query("SELECT set_config('rubyx.purge_lot', $1, true)", [
+      lotId,
+    ]);
+    await client.query("DELETE FROM notifications WHERE href = $1", [
+      `/auction/${lotId}`,
+    ]);
+    // `bids` is ON DELETE RESTRICT; everything else follows the lot.
+    await client.query("DELETE FROM bids WHERE lot_id = $1", [lotId]);
+    await client.query("DELETE FROM lots WHERE id = $1", [lotId]);
+
+    await record(client, {
+      actorUserId: actor.id,
+      action: "admin.lot_deleted",
+      targetType: "lot",
+      targetId: lotId,
+      detail: {
+        title: lot.title,
+        code: lot.code,
+        outcome: lot.outcome,
+        presses: lot.presses,
+        refunds,
+      },
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+    });
+
+    return { ok: true, refunds };
   });
 }
 

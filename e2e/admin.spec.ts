@@ -4,6 +4,7 @@ import {
   addLotImage,
   balanceFor,
   chooseDate,
+  finalRoundEndingIn,
   makeAdmin,
   makeBidder,
   makeLiveLot,
@@ -395,3 +396,97 @@ function unzip(buf: Buffer): Map<string, string> {
 
   return out;
 }
+
+test("the lots table moves on its own when a lot ends, without a reload", async ({
+  page,
+}) => {
+  await makeLiveLot("END1");
+  await finalRoundEndingIn("END1", 6_000);
+  const admin = await makeAdmin("99110017", "Т-217");
+  await signIn(page, admin);
+  await page.goto("/admin");
+
+  const row = page.getByRole("row", { name: /Хүрэл цоморлиг/ });
+  await expect(row).toContainText("ШУУД");
+  // Nobody pressed, so it ends unsold — and the open page shows it.
+  await expect(row).toContainText("Худалдагдаагүй", { timeout: 20_000 });
+  await expect(row).not.toContainText("ШУУД");
+});
+
+test("the users tab finds an account by paddle, name or phone", async ({
+  page,
+}) => {
+  const admin = await makeAdmin("99110018", "Т-218");
+  await makeBidder("88115566", "Т-555");
+  await makeBidder("99447788", "Т-321");
+  await signIn(page, admin);
+  await page.goto("/admin?tab=users");
+
+  const search = page.getByRole("searchbox");
+  await search.fill("т-555");
+  await expect(page.getByRole("cell", { name: "Т-555" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Т-321" })).toHaveCount(0);
+
+  await search.fill("9944 77");
+  await expect(page.getByRole("cell", { name: "Т-321" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Т-555" })).toHaveCount(0);
+
+  await search.fill("zzzz");
+  await expect(
+    page.getByText(/«zzzz» гэсэн хэрэглэгч олдсонгүй/),
+  ).toBeVisible();
+});
+
+test("an admin deletes a lot, and a bidder's points come back", async ({
+  page,
+  browser,
+}) => {
+  await makeLiveLot("DEL1");
+  const bidder = await makeBidder("99110021", "Т-221");
+  const ctx = await browser.newContext();
+  const room = await ctx.newPage();
+  await signIn(room, bidder);
+  await room.goto("/auction/DEL1");
+  const before = await balanceFor("99110021");
+  const pressed = room.waitForResponse((r) => r.url().includes("/press"));
+  await room.getByRole("button", { name: /^Дарах/ }).click();
+  await pressed;
+  await expect.poll(() => balanceFor("99110021")).toBeLessThan(before);
+  await ctx.close();
+
+  const admin = await makeAdmin("99110022", "Т-222");
+  await signIn(page, admin);
+  await page.goto("/admin/lots/DEL1");
+
+  await page.getByRole("button", { name: "Устгах" }).click();
+  await expect(page.getByText(/бүр мөсөн устгагдана/)).toBeVisible();
+  await page.getByRole("button", { name: "Тийм, устга" }).click();
+
+  // Its own page is gone, so the admin lands back on the desk.
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("row", { name: /Хүрэл цоморлиг/ })).toHaveCount(
+    0,
+  );
+  expect(await balanceFor("99110021")).toBe(before);
+
+  const gone = await page.goto("/auction/DEL1");
+  expect(gone?.status()).toBe(404);
+});
+
+test("a finished lot can be deleted from the lots table", async ({ page }) => {
+  await makeLiveLot("DEL2");
+  await finalRoundEndingIn("DEL2", 1_000);
+  const admin = await makeAdmin("99110023", "Т-223");
+  await signIn(page, admin);
+  await page.goto("/admin");
+
+  const row = page.getByRole("row", { name: /Хүрэл цоморлиг/ });
+  await expect(row).toContainText("Худалдагдаагүй", { timeout: 20_000 });
+  await row.getByRole("button", { name: "Устгах" }).click();
+  await expect(row.getByText(/Зарцуулсан оноо буцаагдахгүй/)).toBeVisible();
+  await row.getByRole("button", { name: "Тийм, устга" }).click();
+
+  await expect(page.getByRole("row", { name: /Хүрэл цоморлиг/ })).toHaveCount(
+    0,
+  );
+});

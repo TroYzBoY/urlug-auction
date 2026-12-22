@@ -27,30 +27,12 @@ const IDLE: AccountState = { status: "idle" };
 const field =
   "h-11 w-full border border-line bg-ground px-3 text-base text-ink transition-colors placeholder:text-faint focus:border-accent focus:outline-none";
 
-export function ProfileSettings({
-  name,
-  familyName,
-  email,
-}: {
-  name: string;
-  familyName: string | null;
-  email: string | null;
-}) {
-  return (
-    <div className="border-line mt-5 grid gap-8 border-t pt-6 lg:grid-cols-2">
-      <NameForm name={name} familyName={familyName} />
-      <EmailForm email={email} />
-      <PasswordForm />
-    </div>
-  );
-}
-
 /**
  * The address a password-reset code goes to — the only way back into an
  * account whose password is forgotten. Behind the current password, because
  * whoever controls this address can reset the account.
  */
-function EmailForm({ email }: { email: string | null }) {
+export function EmailForm({ email }: { email: string | null }) {
   const [state, action] = useActionState<AccountState, FormData>(
     changeEmail,
     IDLE,
@@ -114,7 +96,7 @@ function EmailForm({ email }: { email: string | null }) {
  * the one field. The input is still required, so editing here is what fills it
  * in — an empty box on an old account is a prompt, not a bug.
  */
-function NameForm({
+export function NameForm({
   name,
   familyName,
 }: {
@@ -174,7 +156,7 @@ function NameForm({
   );
 }
 
-function PasswordForm() {
+export function PasswordForm() {
   const [state, action] = useActionState<AccountState, FormData>(
     changePassword,
     IDLE,

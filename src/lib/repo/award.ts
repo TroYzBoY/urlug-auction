@@ -122,15 +122,31 @@ export async function grantLot(
     [lotId, winnerUserId, winner.paddle, awardedBy],
   );
 
+  /*
+   * The winner hears twice: by text, and in the bell, which is where they will
+   * look the next time they open the site. Both name the lot — the code alone
+   * ("003") tells a winner nothing about which piece is theirs.
+   */
+  const lot = await client.query<{ title: string }>(
+    "SELECT title FROM lots WHERE id = $1",
+    [lotId],
+  );
+  const name = wonLotName(lot.rows[0]?.title ?? "", code);
   await enqueue(client, {
     userId: winnerUserId,
     channel: "sms",
     kind: "lot.won",
-    body:
-      `${t.brand.name}: Баяр хүргэе — ${code} лотын ялагч та боллоо. ` +
-      "Ажлын 7 хоногийн дотор бидэнтэй холбогдоно уу.",
-    href: "/profile",
+    body: `${t.brand.name}: ${t.notify.wonSms(name)}`,
+    href: `/auction/${lotId}`,
     dedupeKey: `won:${lotId}`,
+  });
+  await enqueue(client, {
+    userId: winnerUserId,
+    channel: "inapp",
+    kind: "lot.won",
+    body: t.notify.wonBell(name),
+    href: `/auction/${lotId}`,
+    dedupeKey: `won-bell:${lotId}`,
   });
 
   await announceDecision(
@@ -236,4 +252,15 @@ export async function closeBidding(
     },
   });
   return false;
+}
+
+/**
+ * «Title» (code), with a long title cut so the text stays one or two SMS
+ * parts — a Cyrillic part holds 70 characters.
+ */
+export function wonLotName(title: string, code: string): string {
+  const clean = title.trim();
+  if (!clean) return code;
+  const short = clean.length > 32 ? `${clean.slice(0, 31).trimEnd()}…` : clean;
+  return `«${short}» (${code})`;
 }

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  finalRoundEndingIn,
   makeBidder,
+  makeLiveLot,
   makeNotifications,
   passwordHashFor,
   reset,
@@ -99,10 +101,15 @@ test("on a phone the bell's panel spans the header, as the menu does", async ({
 
   const bell = page.getByRole("button", { name: /Мэдэгдэл/ });
   await bell.click();
-  const panel = page.locator(`[id="${await bell.getAttribute("aria-controls")}"]`);
+  const panel = page.locator(
+    `[id="${await bell.getAttribute("aria-controls")}"]`,
+  );
   await expect(panel).toBeVisible();
 
-  const pill = await page.locator("header > .house-header").first().boundingBox();
+  const pill = await page
+    .locator("header > .house-header")
+    .first()
+    .boundingBox();
   const box = await panel.boundingBox();
   expect(pill && box).toBeTruthy();
   expect(Math.abs(box!.x - pill!.x)).toBeLessThanOrEqual(1);
@@ -114,6 +121,8 @@ test("a bidder changes their display name", async ({ page }) => {
   const bidder = await makeBidder("99110023", "Т-223");
   await signIn(page, bidder);
   await page.goto("/profile");
+  // The form is folded away behind the name row's "Засах".
+  await page.getByRole("button", { name: "Засах" }).first().click();
 
   /*
    * Both halves. The form asks for овог and нэр separately and requires
@@ -128,6 +137,8 @@ test("a bidder changes their display name", async ({ page }) => {
   await expect(page.locator('p[role="alert"]')).toContainText(/шинэчлэгдлээ/i);
 
   await page.reload();
+  await expect(page.getByText("Дорж Шинэ Нэр").first()).toBeVisible();
+  await page.getByRole("button", { name: "Засах" }).first().click();
   await expect(page.getByLabel(/Харагдах нэр/)).toHaveValue("Шинэ Нэр");
   await expect(page.getByLabel(/^Овог$/)).toHaveValue("Дорж");
 });
@@ -145,7 +156,7 @@ function passwordForm(page: Page) {
 test("changing a password needs the current one", async ({ page }) => {
   const bidder = await makeBidder("99110024", "Т-224");
   await signIn(page, bidder);
-  await page.goto("/profile");
+  await page.goto("/profile?tab=security");
 
   const before = await passwordHashFor(bidder.phone);
 
@@ -165,7 +176,7 @@ test("a changed password is the one that signs in afterwards", async ({
   const bidder = await makeBidder("99110025", "Т-225");
   const next = "a-brand-new-password";
   await signIn(page, bidder);
-  await page.goto("/profile");
+  await page.goto("/profile?tab=security");
 
   const form = passwordForm(page);
   await form.getByLabel(/Одоогийн нууц үг/).fill(PASSWORD);
@@ -181,10 +192,40 @@ test("a changed password is the one that signs in afterwards", async ({
    * be a change nobody would risk making mid-sale.
    */
   await page.goto("/profile");
-  await expect(page.getByLabel(/Харагдах нэр/)).toBeVisible();
+  await expect(page.getByText("Т-225").first()).toBeVisible();
 
   /* And the real proof: the old password no longer works, the new one does. */
   await page.goto("/logout").catch(() => {});
   await signIn(page, { ...bidder, password: next });
   await expect(page).toHaveURL(/\/lots/);
+});
+
+test("a lot a bidder won is on their profile, and the bell congratulates them", async ({
+  page,
+}) => {
+  await makeLiveLot("WON1");
+  const bidder = await makeBidder("99110026", "Т-226");
+  await signIn(page, bidder);
+
+  await page.goto("/auction/WON1");
+  await page.getByRole("button", { name: /^Дарах/ }).click();
+  await finalRoundEndingIn("WON1", 1_500);
+  await expect(page.getByText(/Ялагч/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // The ticker records the sale a moment after the room shows it.
+  await expect(async () => {
+    await page.goto("/profile?tab=won");
+    await expect(
+      page.getByRole("link", { name: /Хүрэл цоморлиг/ }),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: /Мэдэгдэл/ }).click();
+  await expect(
+    page.getByText(
+      /Баяр хүргэе! Та «Хүрэл цоморлиг» \(.+\) лотын ялагч боллоо/,
+    ),
+  ).toBeVisible();
 });
