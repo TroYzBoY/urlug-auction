@@ -157,15 +157,25 @@ export function BidPanel({
         </div>
       </dl>
 
-      {isYourLead && (
-        <p className="text-olive mt-2.5 flex items-center gap-1.5 text-xs font-medium">
-          <span
-            aria-hidden
-            className="bg-olive size-1.5 animate-ping rounded-full"
-          />
-          {t.room.youLead}
-        </p>
-      )}
+      {/*
+        Always in the layout, shown or not. It used to appear on your first
+        press and go when somebody pressed after you, and each time it pushed
+        the button 26px down or pulled it back up — under the finger that was
+        pressing it. Short screens leave it out altogether: the picture above
+        already says who leads.
+      */}
+      <p
+        aria-hidden={!isYourLead}
+        className={`text-olive short:hidden mt-2.5 flex h-4 items-center gap-1.5 text-xs font-medium transition-opacity duration-200 ${
+          isYourLead ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <span
+          aria-hidden
+          className={`bg-olive size-1.5 rounded-full ${isYourLead ? "animate-ping" : ""}`}
+        />
+        {t.room.youLead}
+      </p>
 
       {/* The press. */}
       <motion.button

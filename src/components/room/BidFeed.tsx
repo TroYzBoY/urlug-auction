@@ -6,6 +6,20 @@ import { t } from "@/lib/copy";
 import { wallClock } from "@/lib/format";
 import type { Bid } from "@/lib/types";
 
+/**
+ * A row's identity across the moment the server confirms it.
+ *
+ * Your own press shows the instant you tap, under a local id, and the server's
+ * copy arrives a moment later under its own. Keyed by id, the list would drop
+ * the first row and slide a second one in — the list grew, shrank and jumped
+ * on every press. Your count after the press is the same on both copies, and
+ * unique among your presses, so the row stays put and only its details
+ * settle. Everyone else's presses only ever arrive from the server.
+ */
+function rowKey(bid: Bid): string {
+  return bid.isYou ? `you-${bid.points}` : bid.id;
+}
+
 /** Who the lot went to. */
 export interface FeedWinner {
   paddle: string;
@@ -32,7 +46,7 @@ export function BidFeed({
 }) {
   /* The bid at the top when the feed opened. Only bids that arrive after it
      get the shine, so the feed does not greet a page load with one. */
-  const [firstId] = useState(bids[0]?.id);
+  const [firstKey] = useState(bids[0] ? rowKey(bids[0]) : undefined);
 
   /* The winner's last press: their first appearance, newest first. */
   const winningBid = winner
@@ -73,25 +87,32 @@ export function BidFeed({
       {bids.length === 0 ? (
         <p className="text-faint py-6 text-sm">{t.room.feedEmpty}</p>
       ) : (
-        <ol
+        /* `layoutScroll`: the rows below a new one glide down rather than
+           jump, measured correctly even when the list is scrolled. */
+        <motion.ol
+          layoutScroll
           aria-live="polite"
           className="scroll-quiet max-h-72 overflow-y-auto pr-1 lg:max-h-96"
         >
           <AnimatePresence initial={false}>
             {bids.map((bid, i) => (
               <motion.li
-                key={bid.id}
-                initial={{ opacity: 0, y: -16, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
+                key={rowKey(bid)}
+                layout="position"
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                className={`border-line relative flex items-center justify-between gap-3 overflow-hidden border-b py-2.5 transition-colors ${
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                /* Every row has the same padding; only the newest one is
+                   coloured. A padding that moved with the top row nudged each
+                   row's text sideways as the next press pushed it down. */
+                className={`relative flex items-center justify-between gap-3 overflow-hidden rounded-sm border-b px-2 py-2.5 transition-colors duration-300 ${
                   i === 0 && !winner
-                    ? "bg-flare/10 border-flare/30 rounded-sm px-2"
-                    : ""
+                    ? "bg-flare/10 border-flare/30"
+                    : "border-line bg-transparent"
                 }`}
               >
-                {i === 0 && bid.id !== firstId && (
+                {i === 0 && rowKey(bid) !== firstKey && (
                   <span aria-hidden className="feed-shine" />
                 )}
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -123,7 +144,7 @@ export function BidFeed({
               </motion.li>
             ))}
           </AnimatePresence>
-        </ol>
+        </motion.ol>
       )}
     </section>
   );
